@@ -10,7 +10,7 @@ import { tandaTanganWebhook } from '../server/keamanan.js';
 export const RAHASIA = 'rahasia-tes-undara';
 export const RAHASIA_WEBHOOK = 'rahasia-webhook-tes';
 
-export async function mulaiUji({ adminEmail = 'admin@undara.test', adminSandi = 'sandi-admin-panjang-123', modeDev = false } = {}) {
+export async function mulaiUji({ adminEmail = 'admin@undara.test', adminSandi = 'sandi-admin-panjang-123', modeDev = false, email = {} } = {}) {
   const db = bukaDb(':memory:');
   migrasi(db);
   seed(db, { adminEmail, adminSandi, adminNama: 'Admin Uji' });
@@ -19,6 +19,8 @@ export async function mulaiUji({ adminEmail = 'admin@undara.test', adminSandi = 
   const { server, aplikasi } = buatServer({
     db, rahasia: RAHASIA, rahasiaWebhook: RAHASIA_WEBHOOK,
     folderStatis: 'tidak-ada-folder-statis', folderUnggahan, folderOutbox, modeDev,
+    // Uji memakai outbox kecuali tes secara eksplisit menguji adapter HTTP.
+    email: { apiKey: '', apiUrl: '', ...email },
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();

@@ -118,9 +118,11 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
   kartu undangan aktif mendapat tombol **Bagikan** yang menuju panel ini.
 - **Halaman tamu** — penutup mendapat tombol **Bagikan undangan** (Web Share API; jatuh ke WhatsApp)
   dan menjadi `<section class="penutup">` agar pemisah antarbagian konsisten.
-- **Open Graph** — `server/statis.js` menyisipkan `<title>`, `meta description`, `og:title`,
+- **Open Graph** — server menyisipkan `<title>`, `meta description`, `og:title`,
   `og:description`, `og:url`, `og:image` (foto galeri pertama: `/unggahan/...` atau `https://`),
-  `og:image:alt`, dan `twitter:card` ke HTML `/u/<slug>` hanya untuk undangan aktif.
+  `og:image:alt`, dan `twitter:card` ke HTML `/u/<slug>` hanya untuk undangan aktif. Tanpa foto,
+  dipakai kartu bawaan 1200×630 `/og-undara.jpg` (marun & emas, teks "Satu tautan untuk hari yang
+  paling ditunggu.").
 
 ## Pencarian, paginasi & ekspor CSV (iterasi Januari 2027)
 
@@ -155,6 +157,19 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
   Dipakai di dashboard pelanggan dan tab Ringkasan admin.
 - Tanpa animasi baru; input dan tombol memakai gaya `.bidang`/`.tombol` yang sudah ada dan tetap
   membungkus rapi di 375 px.
+
+## Kesiapan produksi (iterasi Januari 2027)
+
+- **Gambar Open Graph bawaan** — `public/og-undara.jpg` (1200×630, marun `#3d0c15`, motif kawung emas,
+  judul italic "Satu tautan untuk hari yang paling ditunggu.") dipakai untuk undangan aktif tanpa
+  foto: `og:image` & `twitter:image` menunjuk `origin + /og-undara.jpg`, alt "Undara — undangan
+  pernikahan digital", `twitter:card` selalu `summary_large_image`. Undangan berfoto tetap memakai
+  foto galeri pertama. `og:url`/tautan email mengikuti `UNDARA_URL_PUBLIK` bila diisi.
+- **Email** — isi email berupa teks biasa (tanpa HTML) agar ringan dan terbaca semua klien; adapter
+  HTTP kompatibel Resend dikonfigurasi lewat env, outbox `.txt` hanya untuk pengembangan.
+- **Skrip CLI** — keluaran `npm run backup`, `npm run bersih:unggahan`, dan `npm run demo:hapus`
+  berupa teks polos di terminal (tidak ada halaman UI baru). Metadata foto dibuang di server sebelum
+  disimpan; tidak ada perubahan tampilan editor/undangan.
 
 ## Gerak (semua hormat `prefers-reduced-motion`)
 - `src/platform/gerak.js`: gulir muncul (`data-reveal` = naik / `kiri` / `kanan` / `skala`),

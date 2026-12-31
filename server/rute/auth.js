@@ -84,7 +84,7 @@ export function daftarkanRute(router, { db, konteks }) {
       const asal = asalPublik(req, { aman: konteks.aman, urlPublik: konteks.urlPublik });
       const tautan = `${asal}/reset-sandi?token=${encodeURIComponent(token)}`;
       const menit = Math.round(UMUR_RESET_DETIK / 60);
-      kirimEmail(konteks, {
+      await kirimEmail(konteks, {
         ke: pengguna.email,
         subjek: 'Atur ulang kata sandi Undara',
         teks: `Halo ${pengguna.nama},\n\nKami menerima permintaan untuk mengatur ulang kata sandi akun Undara (${pengguna.email}).\nBuka tautan berikut dalam ${menit} menit untuk membuat kata sandi baru:\n\n${tautan}\n\nBila kamu tidak meminta ini, abaikan email ini; kata sandimu tidak berubah.\n`,

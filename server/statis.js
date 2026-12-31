@@ -43,6 +43,8 @@ const CSP_UNDANGAN = CSP_DASAR + "; frame-ancestors 'self'";
 
 const SLUG_UNDANGAN = /^\/u\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;
 const POLA_FOTO_UNGGAHAN = /^\/unggahan\/[a-f0-9]{32}\.(?:jpg|png|webp)$/;
+const OG_GAMBAR_BAWAAN = '/og-undara.jpg';
+const OG_ALT_BAWAAN = 'Undara — undangan pernikahan digital';
 
 function escHtml(nilai) {
   return String(nilai == null ? '' : nilai).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,7 +81,12 @@ function sisipkanMeta(html, meta, origin) {
   const j = escHtml(meta.judul);
   const d = escHtml(meta.deskripsi);
   const url = escHtml(`${origin}/u/${meta.slug}`);
-  const gambar = meta.gambar ? (/^https:\/\//.test(meta.gambar) ? meta.gambar : origin + meta.gambar) : '';
+  // Undangan tanpa foto memakai kartu bawaan 1200×630 agar pratinjau tautan tetap bergambar.
+  const gambar = meta.gambar
+    ? (/^https:\/\//.test(meta.gambar) ? meta.gambar : origin + meta.gambar)
+    : origin + OG_GAMBAR_BAWAAN;
+  const altGambar = escHtml(meta.gambar ? meta.altGambar : OG_ALT_BAWAAN);
+  const gambarAman = escHtml(gambar);
   html = html.replace(/<title>[^<]*<\/title>/i, `<title>${j}</title>`);
   html = html.replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${d}">`);
   const tambahan = [
@@ -88,13 +95,13 @@ function sisipkanMeta(html, meta, origin) {
     `<meta property="og:title" content="${j}">`,
     `<meta property="og:description" content="${d}">`,
     `<meta property="og:url" content="${url}">`,
-    gambar ? `<meta property="og:image" content="${escHtml(gambar)}">` : '',
-    gambar ? `<meta property="og:image:alt" content="${escHtml(meta.altGambar)}">` : '',
-    `<meta name="twitter:card" content="${gambar ? 'summary_large_image' : 'summary'}">`,
+    `<meta property="og:image" content="${gambarAman}">`,
+    `<meta property="og:image:alt" content="${altGambar}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
     `<meta name="twitter:title" content="${j}">`,
     `<meta name="twitter:description" content="${d}">`,
-    gambar ? `<meta name="twitter:image" content="${escHtml(gambar)}">` : '',
-  ].filter(Boolean).join('\n  ');
+    `<meta name="twitter:image" content="${gambarAman}">`,
+  ].join('\n  ');
   return html.replace('</head>', `  ${tambahan}\n</head>`);
 }
 

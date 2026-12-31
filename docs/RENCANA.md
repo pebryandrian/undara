@@ -164,16 +164,45 @@ Status: ☐ belum · ◐ dikerjakan · ☑ selesai. Perbarui tanda saat langkah 
 - Batasan yang tetap ada: email baru ke folder outbox (belum SMTP), belum ada verifikasi email,
   hapus akun/profil, 2FA, audit log; undangan berbayar tidak bisa dihapus pelanggan.
 
+## Iterasi kesiapan produksi (batch 3)
+- Permintaan: "lanjut apalagi?" → "gasss" (batch 3: email nyata + notifikasi, backup, gambar OG
+  bawaan, pembersih metadata & berkas yatim, hapus akun demo, panduan deploy).
+- Email: `server/layanan/email.js` kini async — bila `UNDARA_EMAIL_API_KEY` diisi kirim lewat HTTP API
+  kompatibel Resend (`UNDARA_EMAIL_API_URL`, `UNDARA_EMAIL_DARI`, fallback outbox `.txt` bila kunci
+  kosong; kegagalan dicatat ke log tanpa menggagalkan alur). `server/layanan/notifikasi.js`
+  (`kirimNotifikasiUndanganAktif`) dipanggil dari `server/rute/pembayaran.js` (webhook asli) dan
+  `server/rute/pelanggan.js` (simulasi sandbox) hanya saat pembayaran benar-benar mengaktifkan
+  undangan, bukan duplikat. `server/rute/auth.js` menunggu pengiriman email reset.
+- Server: `server/statis.js` memakai gambar bawaan `/og-undara.jpg` + `twitter:card
+  summary_large_image` untuk undangan aktif tanpa foto; `server/layanan/unggahan.js` membuang metadata
+  EXIF/XMP/IPTC/komentar (JPEG), eXIf/teks/waktu (PNG), EXIF/XMP + flag VP8X (WebP) tanpa dependensi
+  luar, serta menambah `namaUnggahanTerpakai` & `bersihkanUnggahanYatim` (batas umur 24 jam, mode
+  kering).
+- Skrip: `skrip/backup.mjs` (`npm run backup` — `VACUUM INTO` + salinan unggahan + `info.json` +
+  rotasi 7 terbaru), `skrip/bersih-unggahan.mjs` (`npm run bersih:unggahan`), `skrip/hapus-demo.mjs`
+  (`npm run demo:hapus -- --ya`, fungsi `hapusAkunDemo` di `skrip/akun-demo.mjs`), dan panduan
+  `docs/DEPLOY.md` (systemd, reverse proxy HTTPS, email, backup/restore, cron, checklist go-live).
+- Tes: `tests/produksi.test.js` (6 kasus: adapter email HTTP + kegagalan penyedia, notifikasi
+  aktif sekali saja via simulasi & webhook, backup + rotasi, hapus akun demo), `tests/unggahan.test.js`
+  +3 (metadata JPEG/PNG/WebP, unggahan bersih, pembersih yatim), `tests/e2e.test.js` +1 (OG bawaan
+  untuk undangan tanpa foto) → **120 tes**. `skrip/uji-browser.mjs` **87/87 lulus**; admin 8/8.
+- Batasan yang tetap ada: belum ada verifikasi email/pengingat kedaluwarsa, pemindaian malware foto,
+  payment gateway nyata, audit log/2FA, halaman kebijakan privasi; backup perlu dijadwalkan operator.
+
 ## Catatan verifikasi akhir
-- `npm test`: 110 lulus, 0 gagal (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS, unggahan
-  foto, ekspor CSV & pencarian/paginasi, akun/reset/ganti sandi/hapus undangan, statis, E2E + Open
-  Graph, kontras UI + semua berkas tema, kode).
+- `npm test`: 120 lulus, 0 gagal, 19 suite (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS,
+  unggahan foto + metadata/yatim, ekspor CSV & pencarian/paginasi, akun/reset/ganti sandi/hapus
+  undangan, email HTTP/notifikasi/backup/hapus demo, statis, E2E + Open Graph + gambar bawaan,
+  kontras UI + semua berkas tema, kode).
 - `node skrip/uji-browser.mjs`: 87/87 lulus; `node skrip/uji-browser-admin.mjs`: 8/8 lulus
   (termasuk: 6 templat + 3 gaya di beranda, ganti tema/gaya & sembunyikan/pindah bagian di editor
   langsung terlihat di pratinjau, halaman tamu memakai tema/gaya/urutan pilihan pelanggan, lencana
   hero mengikuti suasana, panggung demo mengganti tema & gaya, unggah foto galeri, Open Graph,
   tautan bagikan tamu, Unduh CSV RSVP, cari/pager/saringan admin, ganti sandi, lupa/reset sandi,
   hapus undangan draf).
+- Uji manual skrip CLI: `npm run backup` (snapshot + unggahan), `npm run bersih:unggahan -- --kering
+  --umur 0`, `npm run demo:hapus` (tanpa `--ya` keluar 1; dengan `--ya` berjalan) pada database
+  sementara.
 - Tangkapan layar 1440 px & 375 px diperiksa untuk hero baru, kartu templat ringkas, langkah kerja,
   paket harga, panggung demo tema/gaya, FAQ, ajakan, editor (bagian Tampilan), galeri, dan undangan
   tamu dengan tiga kombinasi tema/gaya. Tanpa scroll horizontal di 1440/1280/375 px; reduced-motion

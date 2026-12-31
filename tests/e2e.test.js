@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { bukaDb, migrasi, AKAR } from '../server/db.js';
 import { seed } from '../server/seed.js';
@@ -10,6 +11,7 @@ import { buatServer } from '../server/index.js';
 
 const folderDist = path.join(AKAR, 'dist');
 const adaBuild = fs.existsSync(path.join(folderDist, 'index.html'));
+const folderOutbox = fs.mkdtempSync(path.join(os.tmpdir(), 'undara-e2e-outbox-'));
 let server, dasar, db;
 
 before(async () => {
@@ -17,11 +19,14 @@ before(async () => {
   db = bukaDb(':memory:');
   migrasi(db);
   seed(db);
-  ({ server } = buatServer({ db, folderStatis: folderDist }));
+  ({ server } = buatServer({ db, folderStatis: folderDist, folderOutbox, email: { apiKey: '', apiUrl: '' } }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   dasar = `http://127.0.0.1:${server.address().port}`;
 });
-after(async () => { if (server) await new Promise((r) => server.close(r)); });
+after(async () => {
+  if (server) await new Promise((r) => server.close(r));
+  fs.rmSync(folderOutbox, { recursive: true, force: true });
+});
 
 async function klien() {
   let cookie = '';
@@ -127,4 +132,37 @@ test('alur pelanggan ujung ke ujung lewat server hasil build', { skip: !adaBuild
 
   // Setelah aktif, slug terkunci
   assert.equal((await k.panggil('PUT', `/app/api/undangan/${id}`, { slug: 'slug-baru' })).status, 409);
+});
+
+test('undangan aktif tanpa foto memakai gambar Open Graph bawaan 1200×630', { skip: !adaBuild }, async () => {
+  const k = await klien();
+  const daftar = await k.panggil('POST', '/app/api/auth/daftar', { nama: 'Tamu Tanpa Foto', email: 'tanpafoto@contoh.com', sandi: 'sandi-foto-123', setuju: true });
+  assert.equal(daftar.status, 201);
+  const buat = await k.panggil('POST', '/app/api/undangan', { templat_kode: 'kawung-marun', slug: 'tanpa-foto-2027' });
+  assert.equal(buat.status, 201);
+  const id = buat.json.undangan.id;
+  const data = {
+    judul: 'Undangan Tanpa Foto',
+    mempelai: { wanita: { nama: 'Ayu Lestari', panggilan: 'Ayu', ortu: 'Bapak Ahmad' }, pria: { nama: 'Bima Pratama', panggilan: 'Bima', ortu: 'Bapak Budi' } },
+    acara: { tanggal: 'Minggu, 20 Juni 2027', waktu: '2027-06-20T09:00:00+07:00', akad: { label: 'Akad', jam: '09.00 WIB' }, resepsi: { label: 'Resepsi', jam: '11.00 WIB' }, lokasi: 'Bandung' },
+    galeri: [{ src: '', alt: 'Foto 1' }],
+    kontak: { nomorWA: '6281234567890' },
+  };
+  assert.equal((await k.panggil('PUT', `/app/api/undangan/${id}`, { data })).status, 200);
+  const co = await k.panggil('POST', `/app/api/undangan/${id}/checkout`, { paket_kode: 'reguler' });
+  assert.equal(co.status, 201);
+  const bayar = await k.panggil('POST', `/app/api/pembayaran/${co.json.pembayaran.referensi}/simulasi`, { tipe: 'berhasil' });
+  assert.equal(bayar.status, 200);
+
+  const html = await (await fetch(dasar + '/u/tanpa-foto-2027')).text();
+  assert.match(html, new RegExp(`property="og:image" content="${dasar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/og-undara\\.jpg"`));
+  assert.match(html, /property="og:image:alt" content="Undara — undangan pernikahan digital"/);
+  assert.match(html, /name="twitter:card" content="summary_large_image"/);
+  assert.match(html, new RegExp(`name="twitter:image" content="${dasar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/og-undara\\.jpg"`));
+  const gambar = await fetch(dasar + '/og-undara.jpg');
+  assert.equal(gambar.status, 200);
+  assert.equal(gambar.headers.get('content-type'), 'image/jpeg');
+  const bita = Buffer.from(await gambar.arrayBuffer());
+  assert.equal(bita[0], 0xff);
+  assert.equal(bita[1], 0xd8);
 });

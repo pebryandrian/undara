@@ -12,6 +12,7 @@ import {
 import { buatPembayaranSandbox, ambilPembayaran, payloadWebhook, prosesWebhook } from '../layanan/pembayaran.js';
 import { ringkasRsvp, daftarRsvp, semuaRsvp } from '../layanan/rsvp.js';
 import { csvRsvp, kirimCsv } from '../layanan/csv.js';
+import { kirimNotifikasiUndanganAktif } from '../layanan/notifikasi.js';
 import { kedaluwarsakanUndangan, bacaFitur } from './publik.js';
 
 const WAJIB_PELANGGAN = (ctx) => {
@@ -207,6 +208,9 @@ export function daftarkanRute(router, { db, konteks }) {
       if (bayar.status === 'berhasil') return [200, { diproses: false, duplikat: true, status: 'berhasil' }];
       const isi = payloadWebhook(bayar.referensi, 'pembayaran.berhasil', { jumlah: bayar.jumlah });
       const hasil = prosesWebhook(db, Buffer.from(isi, 'utf8'), konteks.tandaTangan(isi), konteks.rahasiaWebhook);
+      if (hasil && hasil.diproses && hasil.status === 'berhasil' && hasil.aktif_sampai) {
+        await kirimNotifikasiUndanganAktif(db, konteks, req, bayar.referensi);
+      }
       return [200, hasil];
     }
     const tipeEvent = tipe === 'gagal' ? 'pembayaran.gagal' : 'pembayaran.kedaluwarsa';

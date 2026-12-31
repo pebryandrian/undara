@@ -6,7 +6,7 @@
    Aman dijalankan ulang: akun & undangan yang sudah ada tidak ditimpa.
    Jalankan: npm run demo:akun */
 import path from 'node:path';
-import { AKAR, bukaDb, migrasi, sekarang, idBaru } from '../server/db.js';
+import { AKAR, bukaDb, migrasi, sekarang, idBaru, transaksi } from '../server/db.js';
 import { seed } from '../server/seed.js';
 import { hashSandi } from '../server/keamanan.js';
 import { buatServer } from '../server/index.js';
@@ -148,6 +148,32 @@ export async function buatAkunDemo(db) {
   } finally {
     await new Promise((r) => server.close(r));
   }
+}
+
+/* Menghapus akun demo (admin & pelanggan demo) beserta seluruh undangan, pesanan, pembayaran,
+   RSVP, sesi, dan token resetnya. Akun lain tidak disentuh. Dipakai `npm run demo:hapus`. */
+export function hapusAkunDemo(db) {
+  const hasil = { pengguna: 0, undangan: 0, pesanan: 0, pembayaran: 0, rsvp: 0 };
+  transaksi(db, () => {
+    for (const email of [AKUN_DEMO.admin.email, AKUN_DEMO.pelanggan.email]) {
+      const pengguna = db.prepare('SELECT id FROM pengguna WHERE email = ?').get(email);
+      if (!pengguna) continue;
+      const daftarUndangan = db.prepare('SELECT id FROM undangan WHERE pengguna_id = ?').all(pengguna.id);
+      for (const un of daftarUndangan) {
+        const daftarPesanan = db.prepare('SELECT id FROM pesanan WHERE undangan_id = ?').all(un.id);
+        for (const order of daftarPesanan) {
+          hasil.pembayaran += db.prepare('DELETE FROM pembayaran WHERE pesanan_id = ?').run(order.id).changes;
+        }
+        hasil.pesanan += db.prepare('DELETE FROM pesanan WHERE undangan_id = ?').run(un.id).changes;
+        hasil.rsvp += db.prepare('DELETE FROM rsvp WHERE undangan_id = ?').run(un.id).changes;
+        hasil.undangan += db.prepare('DELETE FROM undangan WHERE id = ?').run(un.id).changes;
+      }
+      db.prepare('DELETE FROM reset_sandi WHERE pengguna_id = ?').run(pengguna.id);
+      db.prepare('DELETE FROM sesi WHERE pengguna_id = ?').run(pengguna.id);
+      hasil.pengguna += db.prepare('DELETE FROM pengguna WHERE id = ?').run(pengguna.id).changes;
+    }
+  });
+  return hasil;
 }
 
 const langsung = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));

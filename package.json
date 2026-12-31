@@ -16,6 +16,9 @@
     "migrasi:status": "node skrip/migrasi-status.mjs",
     "admin:baru": "node skrip/admin-baru.mjs",
     "demo:akun": "node skrip/akun-demo.mjs",
+    "demo:hapus": "node skrip/hapus-demo.mjs",
+    "backup": "node skrip/backup.mjs",
+    "bersih:unggahan": "node skrip/bersih-unggahan.mjs",
     "pelanggan:baru": "node skrip/pelanggan-baru.mjs"
   },
   "devDependencies": {
