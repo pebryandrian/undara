@@ -1,0 +1,24 @@
+/* ===== LENGKUNG KAWUNG PEMBUKA & UNTAIAN MELATI ===== */
+.pembuka { padding-top: 12px; }
+
+.lengkung {
+  border: 1px solid var(--emas);
+  outline: 1px solid var(--emas-40);
+  outline-offset: 8px;
+  border-radius: 999px 999px 0 0;
+  padding: 96px 16px 48px;
+}
+
+.melati {
+  display: flex;
+  justify-content: space-between;
+  height: 96px;
+  margin-bottom: -12px;
+  padding: 0 20px;
+  pointer-events: none;
+}
+.melati i {
+  width: 9px;
+  background: radial-gradient(circle, #fffaf0 42%, transparent 48%) 0 0 / 9px 12px repeat-y;
+}
+.melati i:nth-child(even) { height: 64%; }

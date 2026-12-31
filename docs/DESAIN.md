@@ -1,0 +1,128 @@
+# DESAIN — Undara
+
+- **Produk dan pengguna:** platform undangan pernikahan digital; pelanggan (pasangan) membuat dan
+  membayar undangan, tamu membuka tautan dan RSVP, admin mengurus katalog dan pesanan.
+- **Tiga kata suasana:** kertas cetak, khidmat, berani (tipografi besar, ruang lega).
+- **Referensi yang disukai (dan alasannya):** buku undangan cetak warisan Nusantara — kertas gading
+  berbutir, tinta hitam pekat, marun kawung, emas; motif kawung sebagai tekstur, bukan ornamen
+  tempelan; tata letak editorial dengan tipografi Bodoni yang besar dan garis tipis.
+- **Font judul / isi:** Bodoni Moda (judul, italic untuk aksen) / Jost (isi). Dua keluarga saja.
+- **Warna:** latar `#f4ecdc`, permukaan `#fcf8ef`, teks `#1c1112`, teks redup `#67574f`, aksen
+  `#6e1622` (marun kawung), bahaya `#a32119`, sukses `#1c6240`. Area gelap (tinta): latar `#12080a`,
+  teks `#f4ecdc`, teks redup `#cbbcab`, emas `#c9a45c` / `#f0dca8`. Semua pasangan teks lulus
+  kontras 4.5:1 (diuji di `tests/kontras.test.js`).
+- **Skala spasi:** 4 8 12 16 24 32 48 64 96. **Radius:** 2–4 px (tegas seperti cetakan); pil hanya
+  untuk lencana dan tombol saringan.
+- **Satu ciri khas:** kawung — belah ketupat sebagai penanda label/langkah, dan motif kawung SVG
+  sebagai latar bertekstur di area tinta, kartu templat, dan panel. Pratinjau undangan berbentuk
+  bingkai ponsel (hidup di hero beranda, galeri, dan editor).
+
+## Bahasa visual
+- **Tekstur, bukan gradien:** kertas berbutir (`--butir-kertas`) dan motif kawung (`--kawung-emas`,
+  `--kawung-tinta`) sebagai latar SVG, bukan gradien ungu-pink.
+- **Tombol:** isian tinta menyapu dari kiri saat hover (`::before` scaleX), panah bergeser 4 px;
+  tombol magnetik (`data-magnetik`) di titik aksi utama.
+- **Judul:** per baris terangkat (`baris-judul`), tanpa kata berputar — judul hero dua baris tetap dengan satu kata miring berwarna emas.
+- **Angka:** di Bodoni Moda, angka memakai `lining-nums` agar "1" tidak terbaca sebagai "I"; angka
+  ringkasan (dashboard/editor/admin/langkah) memakai Jost dengan `tabular-nums` karena bentuk angka
+  Bodoni di ukuran display tetap mudah tertukar.
+- **Ukuran optik Bodoni:** `font-optical-sizing: none` di judul — pada opsz besar huruf "U" Bodoni
+  Moda menipis hingga nyaris hilang ("Kelola Undara" terbaca "Kelola  ndara").
+- **Kartu templat:** poster dengan pintu kawung, segel emas, motif tema, dan nomor urut; miring
+  halus mengikuti kursor (`data-tilt`) di perangkat berpenunjuk. Di beranda kartu memakai versi
+  **ringkas** (nama, lencana gaya, dua tombol) tanpa deskripsi panjang — di ≤620 px menjadi kartu
+  mendatar (poster 40% di kiri, nama & tombol di kanan).
+- **Harga:** dua kartu paket (`kartu-paket`) — Reguler kertas terang, Premium kartu tinta bermotif
+  kawung dengan tombol emas; harga besar memakai `data-hitung` (naik dari 0 saat terlihat).
+- **Halaman kerja** (editor, checkout, bayar, dashboard, admin): kertas berbutir, kepala bertinta
+  dengan garis ganda, angka ringkasan besar, accordion bergaya daftar isi.
+
+## Tema, gaya & bagian (CMS undangan)
+
+- **Enam tema** (`tema/*.json`) — palet 10 warna + 3 huruf + URL Google Fonts:
+
+  | Kode | Nama | Latar | Emas | Huruf judul / nama |
+  |---|---|---|---|---|
+  | `kawung-marun` | Kawung Marun Klasik | `#22090f` | `#c9a45c` | Bodoni Moda / Pinyon Script |
+  | `senja-ungu` | Senja Ungu Romantis | `#1d1633` | `#dcb873` | Cormorant Garamond / Great Vibes |
+  | `daun-sage` | Daun Sage Alami | `#10201a` | `#d8b878` | Playfair Display / Allura |
+  | `biru-laut` | Biru Laut Tenang | `#0e1f2f` | `#e0be84` | Marcellus / Parisienne |
+  | `terakota` | Terakota Hangat | `#2b1610` | `#e6b97c` | Fraunces / Sacramento |
+  | `malam-emas` | Malam Emas | `#0d0c0f` | `#dcb56a` | Libre Baskerville / Italianno |
+
+  Semua tema diuji kontras 4.5:1 (gading/redup/emas di latar & kartu, latar di atas emas) lewat
+  `tests/kontras.test.js`.
+
+- **Tiga gaya sampul** lewat `data-gaya` di `<html>` (`src/css/gaya.css`):
+  - `kawung` — lengkung kawung, segel bulat bergradasi, pintu bermotif elips, untaian melati, pemisah
+    belah ketupat (tampilan asli mesin Undangan Kawung).
+  - `polos` — minimalis: papan & lengkung bersudut tegas, garis tunggal, tanpa melati, pemisah garis
+    pendek, `h2` tegak (tidak miring), segel kotak.
+  - `bingkai` — bingkai ganda bersudut siku (outline masuk 8 px), tanpa melati, pemisah garis lurus
+    memudar, pintu bermotif garis vertikal.
+- **Bagian Tampilan di editor** (`#bagian-tampilan`):
+  - *Tema warna & huruf*: kisi kartu 6 tema. Tiap kartu menampilkan contoh "Aa" (huruf judul) dan
+    "R & D" (huruf nama) di atas gradasi latar→kartu tema. Huruf tiap tema dimuat saat bagian
+    Tampilan dibuka (bukan saat halaman dimuat) agar editor tetap ringan. Aktif = `aria-pressed`.
+  - *Gaya sampul*: 3 tombol (Kawung/Polos/Bingkai) dengan ikon sampul mini.
+  - *Urutan & bagian undangan*: daftar bernomor bagian yang bisa diatur (Mempelai, Kisah kami,
+    Hitung mundur, Acara, Galeri foto, RSVP & ucapan, Amplop digital). Tombol panah naik/turun
+    (40 px, `aria-label` "Naikkan/Turunkan <nama>") dan centang "Tampil". Fokus dipulihkan ke tombol
+    setara setelah urutan berubah. Bagian tersembunyi diredupkan dan diberi catatan.
+  - Perubahan memakai `tandaiKotor()` → pratinjau hidup & simpan otomatis, jadi sama seperti isian
+    lain. Tema, gaya, dan bagian tetap bisa diubah setelah undangan aktif; alamat `/u/<slug>` tetap
+    terkunci.
+- **Kartu templat & poster**: poster kartu memakai `data-gaya` templat (kawung melengkung, polos
+  kotak, bingkai berbingkai ganda) dan sampul contoh per tema (6 nama contoh di `kartu.js`).
+- **Admin**: form templat punya pilihan "Gaya sampul" (`kawung/polos/bingkai`); tabel menampilkan
+  kolom Gaya.
+
+## Beranda "panggung" (animasi penuh, teks seminimal mungkin)
+
+Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) — permintaan:
+"tampilan awal masih terlalu ai slop, terlalu banyak huruf, buat full animasi".
+
+- **Hero gelap** (`.hero-baru`, latar tinta) alih-alih hero kertas: motif kawung berparalaks gulir
+  (`data-paralaks-bg`), dua sinar radial bernapas, kilau diagonal menyapu, satu judul dua baris
+  (kata "hidup" miring emas), satu kalimat pendek, dua tombol, dan tiga angka ringkas.
+- **Panggung ponsel**: tiga cincin berputar (dashed + titik kawung), kilau radial berdenyut, ponsel
+  terangkat-apung (`ponsel-apung` dengan `translate` di keyframes) + kaca dengan sapuan cahaya,
+  iframe pratinjau hidup `#pratinjau-hero`, tilt 3D & sorot kursor (`data-tilt`, `data-sorot`), dan
+  dua lencana melayang (nama templat/gaya di kiri, "RSVP masuk" di kanan) berparalaks.
+- **Pilih suasana**: 6 tombol pil warna di dasar hero (diingat di `localStorage`), mengganti isi
+  iframe + lencana. Tidak ada lagi `#kata-putar` maupun `.melayang` lama.
+- **Pita warna tema** (`.pita-warna`): pita berjalan berisi 6 blok gradasi tema (tanpa teks).
+- **Bagian** memakai judul ringkas `.judul-baris`; templat = 6 kartu ringkas; langkah kerja = 4 kartu
+  sticky dengan garis atas tergambar (`data-tepi`) dan sorot kursor; harga = 2 kartu paket.
+- **Panggung demo tema & gaya** (`#tampilan`): iframe `#pratinjau-tema` dimuat malas saat dekat
+  layar, 6 tombol tema + 3 tombol gaya; tema berputar otomatis tiap 5,2 dtk dan berhenti saat
+  kursor/fokus di panggung atau pengguna memilih sendiri. Cahaya latar mengikuti warna emas tema.
+- **Teks dipangkas**: FAQ 5 butir ringkas, microcopy langkah & paket dipendekkan.
+- **Gerak**: `gerak.js` menambah bilah gulir kepala (`.bilah-gulir`), sorot, tilt berbasis variabel
+  CSS (`--tilt-x/--tilt-y/--tilt-aktif/--angkat`), paralaks latar, `data-tepi`, dan `data-hitung`
+  dengan akhiran. Semuanya mati pada `prefers-reduced-motion: reduce`; keyframes hanya
+  transform/opacity/filter (diuji `tests/kontras.test.js`, kini termasuk `tampilan-baru.css`).
+- Hero & panggung demo hanya memakai 1 iframe aktif pada satu waktu (hero eager, demo lazy).
+
+## Gerak (semua hormat `prefers-reduced-motion`)
+- `src/platform/gerak.js`: gulir muncul (`data-reveal` = naik / `kiri` / `kanan` / `skala`),
+  kepala situs `.tergulir`, paralaks ringan (`data-paralaks`), magnetik, tilt, angka naik
+  (`data-hitung`), pengamat ulang untuk konten hasil fetch (`segarkanGerak`).
+- CSS: pita berjalan 46 detik (berhenti saat hover), kata berputar, kelopak & animasi undangan
+  tamu, cincin berputar lambat di hero/ajakan, kartu melayang, `baris-judul`, `garis-gambar`.
+- Hanya menganimasikan `transform`, `opacity`, `filter`, `clip-path` (diuji di
+  `tests/kontras.test.js`). Saat `prefers-reduced-motion: reduce`, kelas `gerak_html` tidak
+  dipasang, semua konten langsung `opacity: 1`, dan durasi animasi dipersingkat.
+- Di ≤900 px, arah `kiri`/`kanan` diganti naik-turun agar tidak memicu gulir samping.
+
+## Aksesibilitas & responsif
+- Semua teks lulus 4.5:1; fokus terlihat di semua kendali; tautan "Lewati ke isi"; target sentuh
+  ≥44 px; label eksplisit untuk input; pesan galat dekat kolom; `aria-pressed` pada saringan.
+- Angka & centang di tabel harga punya `aria-label`; kartu melayang di hero `aria-hidden`.
+- Diuji tanpa scroll horizontal di 375, 390, 768, 1280, 1440 px (beranda, galeri, masuk,
+  dashboard, editor, undangan tamu).
+
+## Aturan copy
+- Bahasa pengguna ("kamu"), tombol memakai kata kerja ("Buat undangan", "Lanjut ke pembayaran",
+  "Pilih paket & bayar"), pesan galat menyebut apa yang terjadi dan cara memperbaikinya.
+- Tidak mengarang testimoni, jumlah pelanggan, atau klaim.

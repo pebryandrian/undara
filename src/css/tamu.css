@@ -1,0 +1,53 @@
+/* ===== TAMU: gaya tambahan untuk undangan dinamis, RSVP tersimpan, dan mode pratinjau ===== */
+/* Formulir RSVP dibuat dari komponen yang sama dengan undangan statis. */
+.form-tamu { text-align: left; margin-top: 8px; }
+.bidang-tamu { margin-bottom: 10px; }
+.bidang-tamu label { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--redup); margin-bottom: 2px; }
+.form-tamu input, .form-tamu select, .form-tamu textarea {
+  font-family: var(--huruf-isi);
+  background: var(--latar);
+  color: var(--gading);
+  width: 100%;
+  margin-bottom: 0;
+}
+.form-tamu select option { background: var(--latar); color: var(--gading); }
+.form-tamu textarea { min-height: 92px; resize: vertical; line-height: 1.6; }
+.form-tamu button { width: 100%; margin-top: 8px; }
+.galat-tamu { color: #ffb4ab; font-size: 14px; margin: 8px 0 0; text-align: left; }
+.sukses-tamu {
+  display: flex; flex-direction: column; gap: 6px; text-align: left;
+  border: 1px solid var(--emas); padding: 16px; margin-top: 8px;
+}
+.sukses-tamu strong { font: italic 1.4rem var(--huruf-judul); color: var(--emas); }
+.sukses-tamu small { color: var(--redup); }
+
+/* Ringkasan & daftar ucapan tamu */
+.ringkasan-tamu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 20px; }
+.ringkasan-tamu div { border: 1px solid var(--emas-33); padding: 10px 6px; }
+.ringkasan-tamu b { display: block; font: 400 1.6rem/1.2 var(--huruf-judul); color: var(--emas); }
+.ringkasan-tamu span { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--redup); }
+.daftar-ucapan { list-style: none; padding: 0; margin: 20px 0 0; text-align: left; }
+.daftar-ucapan li { padding: 14px 0; border-top: 1px solid var(--emas-17); }
+.daftar-ucapan strong { display: block; color: var(--gading); font-weight: 400; letter-spacing: .04em; }
+.daftar-ucapan .ucapan-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--redup); margin: 2px 0 6px; }
+.daftar-ucapan p { margin: 0; color: var(--gading); overflow-wrap: anywhere; }
+.daftar-ucapan .kosong-ucapan { border-top: 0; color: var(--redup); font-size: 14px; }
+.ucapan-tanda { display: inline-block; border: 1px solid var(--emas-33); padding: 1px 7px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--emas); }
+
+/* Keadaan memuat / galat / tidak ditemukan di halaman tamu */
+.tamu-pesan { min-height: 100vh; display: grid; place-items: center; padding: 32px 24px; text-align: center; }
+.tamu-pesan > div { max-width: 420px; }
+.tamu-pesan h1 { font-size: 2rem; color: var(--emas); font-style: italic; }
+.tamu-pesan p { color: var(--redup); }
+.tamu-pesan a { color: var(--emas); }
+.tamu-kaki { text-align: center; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--redup); padding-bottom: 24px; }
+.tamu-kaki a { color: var(--emas); }
+
+/* Mode pratinjau di dalam iframe editor */
+html.pratinjau body { text-align: center; }
+html.pratinjau main { max-width: 100%; padding-bottom: 40px; }
+html.pratinjau .sampul { position: relative; min-height: 560px; height: 100vh; max-height: 760px; }
+html.pratinjau .sampul.buka { display: none; }
+html.pratinjau section { padding-block: 40px; }
+html.pratinjau section + section::before { margin: -40px auto 34px; }
+.pratinjau-kosong { padding: 64px 24px; color: var(--redup); }

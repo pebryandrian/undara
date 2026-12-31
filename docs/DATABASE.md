@@ -1,0 +1,199 @@
+# DATABASE — Undara
+
+Mesin: SQLite (`node:sqlite`, bawaan Node 22.5+), berkas `data/undara.db` (diabaikan git).
+Migrasi: berkas `server/migrasi/NNN_nama.sql`, dijalankan berurutan dan dicatat di tabel
+`migrasi`. Setiap migrasi punya pasangan `NNN_nama.down.sql` untuk rollback manual.
+
+## Konvensi
+- **Uang**: integer rupiah (tanpa sen, tanpa float). `999999` = Rp999.999.
+- **Waktu**: teks ISO-8601 UTC (`2026-12-27T10:00:00.000Z`).
+- **Id**: teks acak 128-bit (hex) untuk entitas yang muncul di URL; angka autoincrement untuk
+  tabel internal.
+- **Penghapusan**: baris yang dirujuk data keuangan tidak dihapus keras; pakai status.
+- **Aturan ditegakkan di database**: PK, FK (`PRAGMA foreign_keys = ON`), UNIQUE, NOT NULL, CHECK.
+
+## ERD (ringkas)
+
+```
+pengguna 1───* undangan 1───1 pesanan 1───* pembayaran
+   │               │  │           │
+   │               │  └──* rsvp    └── paket (kode, nama, harga disalin)
+   │               └── templat (kode, nama)
+   └──* sesi        admin 1───* audit_admin
+pengguna *───* paket (lewat pesanan)
+```
+
+## Tabel
+
+### `pengguna`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| peran | TEXT | NOT NULL, CHECK (`pelanggan`, `admin`) |
+| nama | TEXT | NOT NULL |
+| email | TEXT | NOT NULL, UNIQUE (disimpan huruf kecil) |
+| telepon | TEXT | NULL |
+| sandi_hash | TEXT | NOT NULL (scrypt + salt, format `scrypt$N$r$p$salt$hash`) |
+| dibuat_pada | TEXT | NOT NULL |
+
+### `sesi`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK (hash SHA-256 dari token cookie; token asli tidak disimpan) |
+| pengguna_id | TEXT | NOT NULL, FK `pengguna(id)` ON DELETE CASCADE |
+| kedaluwarsa_pada | TEXT | NOT NULL |
+| dibuat_pada | TEXT | NOT NULL |
+
+Cookie `undara_sesi`: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` bila HTTPS. Masa berlaku 14 hari.
+Indeks: `sesi(pengguna_id)`, `sesi(kedaluwarsa_pada)`.
+
+### `templat`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| kode | TEXT | NOT NULL, UNIQUE (mis. `kawung-marun`) |
+| nama | TEXT | NOT NULL |
+| deskripsi | TEXT | NOT NULL |
+| suasana | TEXT | NOT NULL (mis. `Mewah klasik`) |
+| tema | TEXT | NOT NULL — merujuk berkas `tema/<tema>.json` |
+| gaya | TEXT | NOT NULL, default `kawung` — `kawung`, `polos`, atau `bingkai` (divalidasi aplikasi) |
+| pratinjau | TEXT | NULL — nama gambar pratinjau |
+| aktif | INTEGER | NOT NULL, CHECK (0/1), default 1 |
+| urutan | INTEGER | NOT NULL, default 0 |
+| dibuat_pada | TEXT | NOT NULL |
+| diubah_pada | TEXT | NOT NULL |
+
+Templat dinonaktifkan (bukan dihapus) agar undangan lama tetap valid.
+
+### `paket`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| kode | TEXT | PK (`reguler`, `premium`) |
+| nama | TEXT | NOT NULL |
+| harga | INTEGER | NOT NULL, CHECK (harga >= 0) |
+| masa_aktif_hari | INTEGER | NOT NULL, CHECK (> 0) — lama undangan aktif sejak pembayaran berhasil |
+| batas_foto | INTEGER | NOT NULL, CHECK (0–4) — jumlah foto galeri berisi yang boleh dipakai |
+| fitur | TEXT | NOT NULL (JSON array string) |
+| aktif | INTEGER | NOT NULL, CHECK (0/1) |
+| urutan | INTEGER | NOT NULL |
+| diubah_pada | TEXT | NOT NULL |
+
+Nilai v1: `reguler` Rp99.000 (aktif 180 hari, batas 2 foto), `premium` Rp199.000 (aktif 365 hari,
+batas 4 foto). Harga, masa aktif, dan batas foto disalin ke `pesanan` saat checkout, jadi mengubah
+paket tidak mengubah pesanan lama.
+
+### `undangan`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| pengguna_id | TEXT | NOT NULL, FK `pengguna(id)` ON DELETE RESTRICT |
+| templat_id | TEXT | NOT NULL, FK `templat(id)` |
+| slug | TEXT | NOT NULL, UNIQUE |
+| status | TEXT | NOT NULL, CHECK (`draf`, `menunggu_bayar`, `aktif`, `kedaluwarsa`, `nonaktif`) |
+| data | TEXT | NOT NULL — JSON data acara (lihat di bawah), CHECK `json_valid(data)` |
+| judul | TEXT | NOT NULL — judul tampil, dari `data.judul` atau nama panggilan |
+| aktif_sampai | TEXT | NULL |
+| dibuat_pada | TEXT | NOT NULL |
+| diubah_pada | TEXT | NOT NULL |
+
+Indeks: `undangan(pengguna_id)`, `undangan(templat_id)`, `undangan(status)`. Slug mengikuti
+`^[a-z0-9]+(?:-[a-z0-9]+)*$` (3–60 karakter, tanpa `--`, tidak memakai kata cadangan seperti `admin`).
+
+Bentuk `data` (sama dengan berkas `pelanggan/*.json` yang dipahami mesin undangan, ditambah
+`catatan`): `judul`, `deskripsi`, `mempelai.{wanita,pria}.{nama,panggilan,ortu}`,
+`acara.{tanggal,waktu,akad{label,jam},resepsi{label,jam},lokasi}`, `kalender[]`,
+`cerita[]`, `galeri[]` (maks 4, alamat `https://` saja di v1), `amplop.{bank,rekening,pemilik}`,
+`kontak.nomorWA`, dan `tampilan` (pilihan CMS pelanggan):
+
+- `tampilan.tema` — kode tema pilihan (`''` = ikut tema templat). Kode tak dikenal di server jatuh
+  ke tema templat saat dibaca.
+- `tampilan.gaya` — `''` (ikut gaya templat), `kawung`, `polos`, atau `bingkai`.
+- `tampilan.bagian[]` — urutan bagian yang bisa diatur: `mempelai`, `cerita`, `hitung`, `acara`,
+  `galeri`, `rsvp`, `amplop`; tiap item `{ id, tampil }`. Array kosong = urutan bawaan, semua
+  tampil. Bagian yang tidak ada di data lama otomatis tampil di urutan terakhir (lengkung pembuka
+  dan penutup selalu tampil).
+
+Kolom baru `templat.gaya` ditambahkan oleh migrasi `003_tampilan.sql` (default `kawung` untuk baris
+lama). Tema & bagian disimpan di JSON `data`, jadi tidak perlu kolom tambahan.
+
+### `pesanan`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| nomor | TEXT | NOT NULL, UNIQUE (mis. `UND-20261227-XXXX`) |
+| pengguna_id | TEXT | NOT NULL, FK `pengguna(id)` ON DELETE RESTRICT |
+| undangan_id | TEXT | NOT NULL, FK `undangan(id)` ON DELETE RESTRICT |
+| paket_kode | TEXT | NOT NULL |
+| paket_nama | TEXT | NOT NULL |
+| harga | INTEGER | NOT NULL, CHECK (harga > 0) |
+| masa_aktif_hari | INTEGER | NOT NULL, CHECK (> 0) — disalin dari paket saat checkout |
+| batas_foto | INTEGER | NOT NULL, CHECK (0–4) — disalin dari paket saat checkout |
+| status | TEXT | NOT NULL, CHECK (`menunggu_bayar`, `dibayar`, `dibatalkan`, `kedaluwarsa`, `dikembalikan`) |
+| kedaluwarsa_pada | TEXT | NOT NULL — batas bayar (24 jam) |
+| dibayar_pada | TEXT | NULL |
+| catatan | TEXT | NULL — alasan refund / catatan admin |
+| dibuat_pada | TEXT | NOT NULL |
+| diubah_pada | TEXT | NOT NULL |
+
+Indeks: `pesanan(pengguna_id)`, `pesanan(status)`, `pesanan(undangan_id)`.
+Aturan: paling banyak satu pesanan berstatus `menunggu_bayar` per undangan (dijaga di layanan +
+partial unique index `pesanan(undangan_id) WHERE status = 'menunggu_bayar'`).
+
+### `pembayaran`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| pesanan_id | TEXT | NOT NULL, FK `pesanan(id)` ON DELETE RESTRICT |
+| penyedia | TEXT | NOT NULL (`sandbox`) |
+| referensi | TEXT | NOT NULL, UNIQUE — id transaksi di penyedia (`sbx_...`) |
+| jumlah | INTEGER | NOT NULL, CHECK (jumlah >= 0) |
+| status | TEXT | NOT NULL, CHECK (`menunggu`, `berhasil`, `gagal`, `kedaluwarsa`, `dibatalkan`, `dikembalikan`) |
+| alasan_gagal | TEXT | NULL |
+| dibuat_pada | TEXT | NOT NULL |
+| diubah_pada | TEXT | NOT NULL |
+
+Indeks: `pembayaran(pesanan_id)`. Satu pesanan bisa punya beberapa percobaan bayar.
+`referensi` unik mencegah webhook ganda memproses dua kali.
+
+### `webhook_masuk`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| penyedia | TEXT | NOT NULL |
+| referensi | TEXT | NOT NULL |
+| tipe | TEXT | NOT NULL |
+| muatan | TEXT | NOT NULL |
+| diterima_pada | TEXT | NOT NULL |
+| UNIQUE (penyedia, referensi, tipe, muatan) | | deduplikasi |
+
+### `rsvp`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| undangan_id | TEXT | NOT NULL, FK `undangan(id)` ON DELETE CASCADE |
+| nama | TEXT | NOT NULL, CHECK (length 1–80) |
+| kehadiran | TEXT | NOT NULL, CHECK (`hadir`, `tidak_hadir`) |
+| jumlah_tamu | INTEGER | NOT NULL, CHECK (0–10); 0 bila tidak hadir |
+| ucapan | TEXT | NULL (maks 500) |
+| alamat_ip_hash | TEXT | NOT NULL — hash untuk rate limit, bukan IP mentah |
+| dibuat_pada | TEXT | NOT NULL |
+
+Indeks: `rsvp(undangan_id, dibuat_pada)`.
+
+### `percobaan` (rate limit)
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| kunci | TEXT | PK — mis. `masuk:<hash ip>` |
+| jumlah | INTEGER | NOT NULL |
+| reset_pada | TEXT | NOT NULL |
+
+### `migrasi`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| nomor | TEXT | PK |
+| diterapkan_pada | TEXT | NOT NULL |
+
+## Aturan akses (isolasi pelanggan)
+Tidak ada RLS di SQLite; isolasi ditegakkan di lapisan layanan dengan **query berparameter yang
+selalu menyaring `pengguna_id = ?`** dari sesi, bukan dari input. Rute pelanggan tidak menerima
+`pengguna_id` dari body/query. Detail dan tes: `docs/RENCANA.md` langkah 3.

@@ -1,0 +1,294 @@
+# Undara — platform undangan pernikahan digital
+
+Undara adalah platform untuk membuat, membayar, dan membagikan undangan pernikahan digital.
+Pelanggan mendaftar, memilih satu dari enam templat, mengisi data acara sambil melihat pratinjau
+langsung, mengatur sendiri tema warna, gaya sampul, serta urutan/bagian undangan lewat bagian
+**Tampilan** (seperti CMS), memilih paket, membayar, lalu membagikan satu tautan `/u/<slug>` kepada
+tamu. Tamu membuka undangan dan mengirim RSVP tanpa akun. Admin mengelola templat (termasuk tema &
+gaya bawaan), paket, pesanan, refund, dan melihat rekap RSVP.
+
+Versi ini: **6 templat, 6 tema, 3 gaya sampul** (`kawung`, `polos`, `bingkai`), 2 paket, pembayaran
+**simulasi sandbox**, tanpa unggah foto (galeri memakai tautan `https://`).
+
+- Arah produk & batasan v1: [`docs/ARAH.md`](docs/ARAH.md)
+- Desain visual: [`docs/DESAIN.md`](docs/DESAIN.md)
+- Rencana & status langkah: [`docs/RENCANA.md`](docs/RENCANA.md)
+- Skema database: [`docs/DATABASE.md`](docs/DATABASE.md)
+
+## Teknologi
+
+- **Frontend**: Vite + HTML, CSS, JavaScript biasa. Mesin undangan tamu (`src/js/`) adalah mesin
+  Undangan Kawung yang sudah ada di repo ini, ditambah RSVP tersimpan.
+- **Backend**: Node.js (`http` bawaan) + `node:sqlite` (bawaan Node 22.5+, tanpa dependensi server).
+- **Tes**: `node:test` bawaan. Tidak ada dependensi baru selain Vite yang sudah terpasang.
+
+Butuh **Node.js 22.5 atau lebih baru** (diuji di Node 26).
+
+## Menjalankan di komputer
+
+```bash
+npm install                       # sekali saja (Vite)
+npm run db:siap -- admin@undara.id sandi-admin-minimal-12 "Nama Admin"
+npm run build                     # menghasilkan dist/ (halaman + aset)
+npm start                         # http://localhost:3000
+```
+
+`db:siap` menjalankan migrasi, mengisi katalog awal (6 templat, 2 paket), dan membuat akun admin
+bila email + sandi diberikan. Tanpa admin pun situs tetap jalan; tambahkan admin kapan saja:
+
+```bash
+npm run admin:baru -- admin@undara.id sandi-minimal-12-karakter "Nama Admin"
+```
+
+### Akun demo
+
+```bash
+npm run demo:akun
+```
+
+Perintah ini (idempoten — aman dijalankan ulang) membuat/menyiapkan di database (`data/undara.db`):
+
+| Peran | Email | Kata sandi | Untuk |
+| --- | --- | --- | --- |
+| Admin demo | `admin.demo@undara.id` | `admin-demo-undara-2026` | `/admin` |
+| Pelanggan demo | `demo@undara.id` | `demo-pelanggan-2026` | `/dashboard`, `/editor` |
+
+Pelanggan demo langsung punya satu undangan **aktif** contoh `/u/demo-rina-dimas?to=Nama%20Tamu`
+(templat Kawung Marun, paket Premium) lengkap dengan 2 RSVP tamu, sehingga dashboard, editor, dan
+halaman tamu bisa langsung dicoba. Undangan demo yang sudah aktif bisa diubah tema/gaya/bagiannya di
+editor; untuk checkout ulang, buat undangan baru dari galeri. Ganti kata sandi akun demo sebelum
+dipakai di lingkungan publik.
+
+### Variabel lingkungan
+
+| Variabel | Guna | Bawaan |
+| --- | --- | --- |
+| `PORT` | Port server | `3000` |
+| `UNDARA_DB` | Lokasi berkas SQLite | `data/undara.db` |
+| `UNDARA_RAHASIA` | Kunci hash IP untuk rate limit | nilai pengembangan (ganti di produksi) |
+| `UNDARA_RAHASIA_WEBHOOK` | Kunci HMAC tanda tangan webhook | nilai pengembangan (ganti di produksi) |
+| `UNDARA_ADMIN_EMAIL`, `UNDARA_ADMIN_SANDI` | Admin awal saat `db:siap`/server pertama kali jalan | kosong |
+| `UNDARA_AMAN` | `1` = tambahkan atribut `Secure` pada cookie sesi (wajib di belakang HTTPS) | kosong |
+
+Jangan menaruh nilai rahasia di berkas yang ikut ter-commit. `.env` dan `data/` sudah masuk
+`.gitignore`.
+
+### Mode pengembangan
+
+```bash
+npm run dev        # API (:3001) + Vite (:5173) sekaligus; buka http://localhost:5173
+```
+
+`npm run dev` menjalankan `skrip/dev.mjs`: server API di port **3001** (tidak bentrok dengan app
+lain yang memakai :3000) dan Vite dev server di :5173 yang meneruskan `/app/api` ke :3001. Bila
+ingin terpisah, jalankan `npm run dev:api` (:3001, dengan `--watch`) dan `npm run dev:vite` di dua
+terminal — arah proxy bisa diubah lewat env `UNDARA_API`. Perubahan `src/` dan `*.html` langsung
+terlihat tanpa build ulang.
+
+Untuk menjalankan hasil build (`dist/`) gunakan `npm start` atau `npm run preview` (keduanya
+`node server/index.js`, port 3000). Catatan: di mode Vite, tautan undangan tamu `/u/<slug>` hanya
+berfungsi lewat server Node (`npm start`); di Vite buka `/u.html?pratinjau=1` untuk pratinjau atau
+`/rina-dimas/` untuk undangan statis lama.
+
+> **Jangan memakai `vite preview` atau server statis untuk menjalankan situs ini.** Keduanya hanya
+> menyajikan `dist/` tanpa rute `/app/api`, sehingga katalog gagal dimuat (galeri menampilkan
+> "Ada yang tersendat — 404"). `npm run preview` sudah diarahkan ke `node server/index.js`, sama
+> seperti `npm start`, agar API dan halaman dilayani bersama.
+
+## Halaman
+
+| Alamat | Isi |
+| --- | --- |
+| `/` | Halaman jualan: hero gelap beranimasi dengan pratinjau hidup, pita warna tema, 6 templat ringkas, cara kerja, 2 kartu paket, panggung demo tema & gaya, FAQ |
+| `/galeri` | Galeri templat dengan saringan suasana dan pratinjau hidup di bingkai ponsel |
+| `/masuk` | Masuk & daftar akun (`?mode=daftar`) |
+| `/editor?templat=<kode>` | Membuat undangan draf dari templat lalu membuka editor |
+| `/editor?undangan=<id>` | Editor data acara + bagian Tampilan (tema, gaya, urutan/bagian) + pratinjau langsung; simpan otomatis |
+| `/checkout?undangan=<id>` | Pilih paket, ringkasan pesanan |
+| `/bayar?pesanan=<id>` | Tagihan & simulasi pembayaran sandbox (berhasil/gagal/kedaluwarsa), tautan aktif |
+| `/dashboard` | Undangan milik pengguna, status pesanan, `?undangan=<id>` membuka rekap RSVP |
+| `/admin` | Ringkasan, templat, paket & harga, pesanan & pembayaran (refund), undangan & RSVP |
+| `/u/<slug>?to=Nama` | Undangan tamu (tanpa akun) + formulir RSVP |
+
+Undangan statis lama (`/rina-dimas/`) tetap dilayani.
+
+Beranda (`index.html` + `src/platform/beranda.js` + `src/platform/tampilan-baru.css`) memakai gaya
+"panggung": hero gelap dengan motif kawung berparalaks, sinar & kilau bergerak, ponsel apung berisi
+iframe pratinjau hidup (`#pratinjau-hero`), dan tombol pilih suasana (`#pilih-suasana`, pilihan
+diingat di `localStorage`). Di bagian `#tampilan` ada panggung demo tema & gaya (`#pratinjau-tema`,
+`#pilih-tema-demo`, `#pilih-gaya-demo`) yang iframe-nya dimuat malas dan memutar 6 tema otomatis
+sampai pengguna memilih sendiri. Semua animasi mati pada `prefers-reduced-motion: reduce`; detail
+di [`docs/DESAIN.md`](docs/DESAIN.md).
+
+## Tampilan & tema (CMS undangan)
+
+Pelanggan bisa mengatur tampilan undangannya sendiri tanpa menghubungi admin. Semua pengaturan ada
+di bagian **Tampilan** pada editor dan langsung terlihat di pratinjau:
+
+- **Tema warna & huruf** — 6 tema di folder `tema/`: `kawung-marun`, `senja-ungu`, `daun-sage`,
+  `biru-laut`, `terakota`, `malam-emas`. Tema hanya mengganti palet & pasangan huruf, jadi bisa
+  dipadukan dengan templat mana pun. Tema pilihan bisa diubah kapan saja (termasuk setelah aktif).
+- **Gaya sampul** — `kawung` (lengkung kawung klasik), `polos` (minimalis bergaris tunggal), dan
+  `bingkai` (bingkai ganda bersudut siku). Gaya diatur lewat `data-gaya` di `<html>` dan CSS
+  `src/css/gaya.css`.
+- **Urutan & bagian** — pelanggan dapat menaikkan/menurunkan urutan bagian undangan dan
+  menyembunyikan bagian yang tidak diinginkan (mis. amplop digital). Lengkung pembuka dan penutup
+  selalu tampil.
+
+Templat di katalog tetap menjadi **titik awal** (nama, deskripsi, suasana, tema bawaan, gaya
+bawaan). Pilihan pelanggan disimpan di `undangan.data.tampilan` (lihat `docs/DATABASE.md`) dan
+dimenangkan atas bawaan templat saat halaman tamu dibaca; nilai yang tidak dikenal kembali ke
+bawaan templat. Alamat `/u/<slug>` tetap dikunci setelah undangan aktif, tetapi tema, gaya, dan
+bagian tetap bebas diubah.
+
+**Menambah tema baru:** salin `tema/_contoh-tema-baru.json` menjadi `tema/<kode-baru>.json`, isi
+`nama`, `warna` (10 kunci) dan `huruf` (termasuk `google` untuk Google Fonts), lalu tambahkan
+templat lewat admin dengan memilih tema tersebut. `tests/kontras.test.js` memeriksa semua berkas
+`tema/*.json` memenuhi kontras teks 4.5:1, dan `src/js/inti/tema.js` memvalidasi warna/huruf sebelum
+memasangnya sebagai variabel CSS.
+
+## Alur pembayaran sandbox
+
+1. Checkout membuat pesanan `menunggu_bayar` (batas 24 jam) dan transaksi `sandbox` berstatus
+   `menunggu`. Harga, masa aktif, dan batas foto paket **disalin** ke pesanan.
+2. Halaman bayar memanggil `POST /app/api/pembayaran/:referensi/simulasi`. Server membuat event
+   webhook bertanda tangan HMAC lalu memprosesnya lewat jalur yang sama dengan
+   `POST /app/api/pembayaran/webhook` (`X-Undara-Signature`).
+3. Webhook memeriksa tanda tangan, nominal, status pesanan, dan batas waktu. Bila cocok, pembayaran
+   menjadi `berhasil`, pesanan `dibayar`, undangan `aktif` dengan `aktif_sampai = waktu bayar + masa
+   aktif paket`. Event identik yang dikirim ulang tidak diproses dua kali.
+4. Pembayaran yang masuk setelah batas waktu **tidak** mengaktifkan undangan; pesanan tetap
+   `kedaluwarsa` dengan catatan untuk ditindaklanjuti admin (refund).
+5. Untuk mengganti ke gateway nyata: buat adapter yang menggantikan `buatPembayaranSandbox` dan
+   mengirim event bertanda tangan ke webhook dengan kontrak yang sama.
+
+Yang belum ada di sandbox: halaman simulasi hanya muncul untuk pemilik pesanan; gateway nyata,
+pengembalian dana otomatis ke rekening, dan rekonsiliasi settlement tidak termasuk v1.
+
+## Keamanan & isolasi data
+
+- Sesi memakai cookie `undara_sesi` (`HttpOnly`, `SameSite=Lax`, `Path=/`; `Secure` bila
+  `UNDARA_AMAN=1`). Yang disimpan di tabel `sesi` hanya hash SHA-256 token.
+- Kata sandi di-hash dengan `scrypt` (`server/keamanan.js`), bukan kripto buatan sendiri.
+- Semua rute pelanggan mengambil `pengguna_id` dari sesi, tidak pernah dari body/query. Query
+  memakai parameter terikat dan selalu menyaring `pengguna_id = ?`; data milik orang lain dijawab
+  `404` (tidak membocorkan keberadaannya).
+- Rute admin mewajibkan peran `admin` (tanpa login `401`, pelanggan `403`). Peran tidak bisa diisi
+  lewat pendaftaran.
+- Rate limit: masuk (8 gagal per email+IP / 30 per IP per 15 menit), pendaftaran (20/jam per IP),
+  RSVP (12 per 10 menit per IP per undangan).
+- Permintaan pengubah dari asal lain ditolak (`Origin` tidak cocok) dan wajib `Content-Type:
+  application/json`.
+- Header keamanan: `Content-Security-Policy` (tanpa skrip inline; `frame-ancestors 'none'`, kecuali
+  halaman tamu `u.html` yang boleh dibingkai halaman Undara sendiri untuk pratinjau),
+  `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`.
+- Input divalidasi di server: panjang teks, email, slug, angka bulat, URL foto wajib `https://`,
+  nomor WhatsApp 8–15 angka, kehadiran RSVP, jumlah tamu 0–10 (0 bila tidak hadir).
+- Output di frontend dibuat lewat node teks (`h()`), tanpa `innerHTML` untuk data pengguna.
+
+**Belum termasuk v1 / belum diuji:** HTTPS/TLS (gunakan reverse proxy), lupa kata sandi, verifikasi
+email, 2FA admin, pemindaian malware (tidak ada unggahan berkas), uji penetrasi, backup otomatis.
+Laporan ini bukan pengganti audit keamanan profesional.
+
+## Batas & data
+
+- 1 akun memuat hingga 20 undangan; 4 baris galeri per undangan (foto berisi dibatasi paket:
+  Reguler 2, Premium 4); 10 kisah & 10 agenda kalender.
+- Foto galeri berupa URL `https://` (tidak ada unggahan). SVG/HTML dari pihak ketiga di URL foto
+  dimuat sebagai gambar biasa oleh peramban.
+- Templat dan paket tidak dihapus keras; nonaktifkan agar undangan dan pesanan lama tetap valid.
+- Urutan/bagian undangan: 7 bagian yang bisa diatur (`mempelai`, `cerita`, `hitung`, `acara`,
+  `galeri`, `rsvp`, `amplop`); `lengkung` dan `penutup` selalu tampil. Tema & gaya divalidasi
+  server (`GAYA_TEMPLAT` di `server/layanan/undangan.js`).
+- Undangan yang masa aktifnya lewat ditandai `kedaluwarsa` saat diakses dan bisa diperpanjang dengan
+  pesanan baru.
+- Data uji/pengembangan memakai `data/undara.db`; jangan jalankan pengujian pada data produksi.
+
+## Perintah
+
+| Perintah | Guna |
+| --- | --- |
+| `npm run dev` | API (:3001) + Vite (:5173) untuk pengembangan (`skrip/dev.mjs`) |
+| `npm run dev:api` / `npm run dev:vite` | Jalankan API (:3001) atau Vite (:5173) terpisah |
+| `npm run demo:akun` | Buat akun & undangan demo (admin, pelanggan, `/u/demo-rina-dimas`) di database |
+| `npm start` / `npm run preview` | Jalankan server API + halaman hasil build (butuh `dist/` dari `npm run build`) |
+| `npm run build` | Bangun halaman platform + undangan ke `dist/` |
+| `npm test` | Tes server, isolasi data, pembayaran, RSVP, admin, kontras, kode, statis, E2E HTTP |
+| `npm run db:siap` | Migrasi + katalog awal + admin opsional |
+| `npm run admin:baru` | Tambah akun admin |
+| `npm run migrasi:status` | Lihat migrasi yang sudah diterapkan |
+| `node skrip/uji-browser.mjs` | Uji browser alur pelanggan & tamu (butuh Playwright + Chromium lokal) |
+| `node skrip/uji-browser-admin.mjs` | Uji browser alur admin (butuh server berjalan dengan akun admin uji) |
+| `node skrip/tangkap-layar.mjs` | Tangkapan layar beranda, galeri, masuk (1440 & 375 px) ke `%TEMP%/undara-shots` |
+| `node skrip/tangkap-kerja.mjs` | Tangkapan layar editor, checkout, bayar, dashboard, admin, tamu (butuh akun admin uji) |
+
+Tes otomatis (`tests/`):
+
+- `inti.test.js` — registrasi/sesi, isolasi data pelanggan, checkout, pembayaran sandbox & webhook.
+- `lanjutan.test.js` — RSVP tamu, undangan publik, admin (templat, paket, refund, rekap RSVP).
+- `tampilan.test.js` — tema, gaya sampul, dan urutan/bagian pilihan pelanggan; gaya templat admin.
+- `statis.test.js` — server melayani halaman & aset hasil build, path traversal, header.
+- `e2e.test.js` — alur pelanggan ujung ke ujung lewat HTTP terhadap hasil build.
+- `kontras.test.js`, `kode.test.js` — kontras warna UI & semua berkas tema (WCAG AA), impor rusak,
+  `innerHTML`/`eval`.
+
+Catatan: `statis.test.js` dan `e2e.test.js` memakai `dist/`, jadi jalankan `npm run build` sebelum
+`npm test` agar keduanya aktif. Migrasi rollback ada di `server/migrasi/*.down.sql` (menghapus data;
+hanya untuk pengembangan).
+
+## Struktur folder
+
+```
+Undara/
+├── *.html                  Halaman platform (index, galeri, masuk, editor, checkout, bayar, dashboard, admin, u)
+├── src/
+│   ├── platform/           Gaya & logika halaman platform (ui.css, editor.js, admin.js, ...)
+│   ├── css/                Gaya mesin undangan tamu (dipakai ulang dari Undangan Kawung) + tamu.css + gaya.css
+│   └── js/
+│       ├── inti/           Mesin undangan (tema, elemen, tamu, ...)
+│       ├── bagian/         Bagian undangan + rsvpApi.js (RSVP tersimpan)
+│       └── tamu/mulai.js   Titik mulai undangan tamu & mode pratinjau
+├── server/
+│   ├── index.js, app.js    Server & perakitan rute
+│   ├── db.js, seed.js      SQLite, migrasi, katalog awal
+│   ├── keamanan.js, validasi.js, http.js, statis.js
+│   ├── layanan/            auth, undangan, pesanan, pembayaran, rsvp, batas
+│   ├── rute/               auth, publik, pelanggan, admin, pembayaran (webhook)
+│   └── migrasi/            001_awal.sql, 002_publik.sql, 003_tampilan.sql (+ .down.sql)
+├── tema/                   6 tema: kawung-marun, senja-ungu, daun-sage, biru-laut, terakota, malam-emas (+ _contoh)
+├── tests/                  Tes node:test
+├── skrip/                  siapkan-db, admin-baru, migrasi-status, uji-browser
+├── docs/                   ARAH, DESAIN, RENCANA, DATABASE
+├── pelanggan/, rina-dimas/, templat/, public/   Undangan statis lama (tetap berfungsi)
+└── vite.config.js, package.json
+```
+
+## Masalah yang sering muncul
+
+- **Halaman admin/dashboard kosong atau diarahkan ke `/masuk`** — sesi belum ada atau kedaluwarsa
+  (14 hari). Masuk kembali.
+- **`/u/<slug>` menjawab "Undangan belum bisa dibuka"** — undangan belum dibayar/aktif, masa aktif
+  habis, atau slug salah.
+- **Pratinjau di editor tidak muncul** — pastikan server terbaru berjalan (`u.html` boleh dibingkai
+  oleh halaman Undara sendiri) dan `npm run build` sudah dijalankan setelah perubahan.
+- **Foto tidak tampil** — alamat harus lengkap `https://...`, dapat dibuka publik, dan jumlah foto
+  berisi tidak melebihi batas paket.
+- **Tes browser gagal menemukan Playwright** — skrip uji browser memakai cache Playwright lokal
+  (bukan dependensi proyek); tes otomatis `npm test` tidak memerlukannya.
+
+## Catatan tentang folder `undangan/`
+
+Di dalam repo ada folder `undangan/` berisi dokumen perencanaan lama (usulan stack Next.js +
+PostgreSQL + Midtrans, paket Dasar Rp49.000 / Premium Rp99.000) tanpa kode. Folder itu **tidak
+diubah** dan tidak dipakai oleh implementasi ini. Implementasi di akar repo mengikuti keputusan
+yang dipilih di sesi ini: Node.js + SQLite, pembayaran sandbox, dan mesin Undangan Kawung (kini
+dengan 6 tema dan 3 gaya sampul). Bila folder `undangan/` sudah tidak dipakai, hapus terpisah; bila ada isinya yang ingin
+digabung (misalnya kebijakan refund atau nama templat), putuskan dulu sebelum diubah.
+
+## Pekerjaan lanjutan yang disarankan
+
+- Gateway pembayaran nyata (Midtrans/Xendit) + webhook publik HTTPS + rekonsiliasi.
+- Unggah foto dengan penyimpanan objek, batas tipe/ukuran, dan pemrosesan gambar.
+- Reset kata sandi lewat email, verifikasi email, dan audit log admin.
+- Halaman kebijakan privasi & syarat layanan sebelum dipakai publik.
+- Backup database terjadwal dan pemantauan (log galat server saat ini hanya ke konsol).

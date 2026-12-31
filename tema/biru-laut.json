@@ -1,0 +1,22 @@
+{
+  "nama": "Biru Laut Tenang",
+  "keterangan": "Tema keempat: biru laut dalam dengan huruf Marcellus yang lapang dan nama berhuruf Parisienne.",
+  "warna": {
+    "latar": "#0e1f2f",
+    "kartu": "#15324a",
+    "kartuTerang": "#234b6b",
+    "emas": "#e0be84",
+    "gading": "#edf2f5",
+    "redup": "#b3c5d1",
+    "sorot": "#f6e2b8",
+    "gelap": "#93743f",
+    "garis": "#1b3a55",
+    "pudar": "#081521"
+  },
+  "huruf": {
+    "judul": "'Marcellus', Georgia, serif",
+    "isi": "Jost, system-ui, sans-serif",
+    "nama": "'Parisienne', cursive",
+    "google": "Marcellus&family=Parisienne&family=Jost:wght@300;400"
+  }
+}

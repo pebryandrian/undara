@@ -1,0 +1,22 @@
+{
+  "nama": "Kawung Marun Klasik",
+  "keterangan": "Tema bawaan. Salin berkas ini untuk membuat tema baru, lalu atur \"tema\" di pelanggan/<slug>.json.",
+  "warna": {
+    "latar": "#22090f",
+    "kartu": "#2e0f17",
+    "emas": "#c9a45c",
+    "gading": "#f3e9d5",
+    "redup": "#c8b4a2",
+    "sorot": "#f0d99a",
+    "gelap": "#8a6a2c",
+    "garis": "#3a1016",
+    "pudar": "#12060a",
+    "kartuTerang": "#4a1c27"
+  },
+  "huruf": {
+    "judul": "'Bodoni Moda', Didot, serif",
+    "isi": "Jost, system-ui, sans-serif",
+    "nama": "'Pinyon Script', cursive",
+    "google": "Bodoni+Moda:ital@0;1&family=Jost:wght@300;400&family=Pinyon+Script"
+  }
+}

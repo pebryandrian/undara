@@ -1,0 +1,77 @@
+{
+  "slug": "rina-dimas",
+  "judul": "Undangan Kawung Marun",
+  "deskripsi": "Contoh website undangan pernikahan digital berbahasa Indonesia untuk HP. Tamu membuka undangan, melihat jadwal dan hitung mundur, mengirim konfirmasi lewat WhatsApp, dan menyalin nomor rekening. Desain mewah marun dan emas, pintu bermotif batik kawung.",
+  "tema": "kawung-marun",
+  "mempelai": {
+    "wanita": {
+      "nama": "Rina Lestari",
+      "panggilan": "Rina",
+      "ortu": "Putri Bapak Ahmad dan Ibu Sari"
+    },
+    "pria": {
+      "nama": "Dimas Pratama",
+      "panggilan": "Dimas",
+      "ortu": "Putra Bapak Budi dan Ibu Wati"
+    }
+  },
+  "acara": {
+    "tanggal": "Sabtu, 12 Juni 2027",
+    "waktu": "2027-06-12T08:00:00+07:00",
+    "akad": {
+      "label": "Akad",
+      "jam": "08.00 WIB"
+    },
+    "resepsi": {
+      "label": "Resepsi",
+      "jam": "11.00 WIB"
+    },
+    "lokasi": "Gedung Serbaguna Melati, Bandung"
+  },
+  "kalender": [
+    {
+      "nama": "Akad Nikah",
+      "mulai": "2027-06-12T08:00:00+07:00",
+      "selesai": "2027-06-12T10:00:00+07:00"
+    },
+    {
+      "nama": "Resepsi",
+      "mulai": "2027-06-12T11:00:00+07:00",
+      "selesai": "2027-06-12T14:00:00+07:00"
+    }
+  ],
+  "cerita": [
+    {
+      "waktu": "2019",
+      "teks": "Pertemuan pertama di acara kampus, berawal dari pinjam-pinjam pulpen."
+    },
+    {
+      "waktu": "2021",
+      "teks": "Mulai sering berjalan sore dan berbincang sampai lupa waktu."
+    },
+    {
+      "waktu": "2024",
+      "teks": "Lamaran di depan keluarga besar, dengan doa dan restu mereka."
+    },
+    {
+      "waktu": "2027",
+      "teks": "Menuju hari bahagia, kami mengundang Anda untuk menyaksikannya."
+    }
+  ],
+  "galeri": [
+    { "src": "", "alt": "Foto 1" },
+    { "src": "", "alt": "Foto 2" },
+    { "src": "", "alt": "Foto 3" },
+    { "src": "", "alt": "Foto 4" }
+  ],
+  "amplop": {
+    "bank": "Bank Contoh",
+    "rekening": "0000000000",
+    "pemilik": "Rina Lestari"
+  },
+  "kontak": {
+    "nomorWA": "",
+    "musik": ""
+  },
+  "catatan": "Contoh undangan, semua data fiktif."
+}

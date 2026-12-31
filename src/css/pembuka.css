@@ -1,0 +1,118 @@
+/* ===== SAMPUL: pintu kawung bersegel ===== */
+.sampul {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  perspective: 1400px;
+}
+
+.pintu {
+  position: absolute;
+  box-sizing: content-box;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background-color: var(--kartu);
+  background-image:
+    radial-gradient(ellipse 30% 46% at 50% 0, transparent 96%, var(--emas-33) 98%, transparent),
+    radial-gradient(ellipse 30% 46% at 50% 100%, transparent 96%, var(--emas-33) 98%, transparent),
+    radial-gradient(ellipse 46% 30% at 0 50%, transparent 96%, var(--emas-33) 98%, transparent),
+    radial-gradient(ellipse 46% 30% at 100% 50%, transparent 96%, var(--emas-33) 98%, transparent);
+  background-size: 56px 56px;
+  transition: transform 1.8s cubic-bezier(.6, 0, .2, 1);
+}
+.pintu-kiri { left: 0; transform-origin: left; border-right: 1px solid var(--emas); }
+.pintu-kanan { right: 0; transform-origin: right; border-left: 1px solid var(--emas); }
+
+.sampul-depan {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 24px;
+  transition: opacity .5s;
+}
+.papan {
+  margin: auto;
+  width: 100%;
+  max-width: 330px;
+  background: var(--latar);
+  border: 1px solid var(--emas);
+  outline: 1px solid var(--emas);
+  outline-offset: 6px;
+  border-radius: 999px 999px 0 0;
+  padding: 44px 16px 32px;
+}
+.papan .nama-besar { font-size: 3rem; }
+
+/* Segel emas: berdenyut halus, retak, lalu terbelah dua saat undangan dibuka */
+.segel {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px var(--emas-27), 0 0 20px var(--emas-17);
+  animation: denyut 4.5s ease-in-out infinite;
+  transition: transform .3s ease-out;
+}
+.segel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--sorot), var(--emas) 55%, var(--gelap));
+  transition: opacity .22s ease-out;
+}
+.segel i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: italic 1.5rem var(--huruf-judul);
+  color: var(--latar);
+  background: radial-gradient(circle at 35% 30%, var(--sorot), var(--emas) 55%, var(--gelap));
+  transition: transform .42s cubic-bezier(.4, 0, .7, 1), opacity .42s ease-out;
+}
+.segel .belah-kiri { clip-path: polygon(0 0, 52% 0, 46% 18%, 55% 31%, 47% 47%, 57% 60%, 49% 78%, 53% 100%, 0 100%); }
+.segel .belah-kanan { clip-path: polygon(100% 0, 52% 0, 46% 18%, 55% 31%, 47% 47%, 57% 60%, 49% 78%, 53% 100%, 100% 100%); }
+.segel .retak {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  fill: none;
+  stroke: var(--garis);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  pointer-events: none;
+}
+.sampul.retak .segel { animation: none; transform: rotate(-6deg) scale(1.07); }
+.sampul.retak .segel .retak { animation: retak .42s ease-out forwards; }
+.sampul.pecah .segel::before { opacity: 0; }
+.sampul.pecah .segel .belah-kiri { opacity: 0; transform: translate(-18px, 16px) rotate(-20deg); }
+.sampul.pecah .segel .belah-kanan { opacity: 0; transform: translate(18px, 16px) rotate(20deg); }
+
+@keyframes denyut {
+  0%, 100% { box-shadow: 0 0 0 5px var(--emas-27), 0 0 16px var(--emas-15); }
+  50% { box-shadow: 0 0 0 5px var(--emas-33), 0 0 30px var(--emas-33); }
+}
+@keyframes retak { to { stroke-dashoffset: 0; } }
+
+.sampul.buka { pointer-events: none; }
+.sampul.buka .pintu-kiri { transform: rotateY(-105deg); }
+.sampul.buka .pintu-kanan { transform: rotateY(105deg); }
+.sampul.buka .sampul-depan { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .segel .retak { display: none; }
+  .pintu, .sampul-depan, .segel, .segel::before, .segel i { transition: none; }
+  .segel { animation: none; }
+}

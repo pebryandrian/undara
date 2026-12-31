@@ -1,0 +1,19 @@
+/* ===== RSVP, AMPLOP, MUSIK, PENUTUP ===== */
+.tautan-cadangan a { color: var(--emas); }
+
+#musik {
+  position: fixed;
+  box-sizing: content-box;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+  background: var(--latar);
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 6;
+}
+#musik::after { content: "\266A"; font-size: 20px; }
+
+.rekening { font-size: 1.4rem; }

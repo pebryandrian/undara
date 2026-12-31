@@ -1,0 +1,22 @@
+{
+  "nama": "Daun Sage Alami",
+  "keterangan": "Tema ketiga: hijau sage yang sejuk dengan gading.",
+  "warna": {
+    "latar": "#10201a",
+    "kartu": "#173026",
+    "kartuTerang": "#234536",
+    "emas": "#d8b878",
+    "gading": "#f2ecdd",
+    "redup": "#bfcdc1",
+    "sorot": "#f5e4b6",
+    "gelap": "#8a6f38",
+    "garis": "#1d3a2d",
+    "pudar": "#0a1612"
+  },
+  "huruf": {
+    "judul": "'Playfair Display', Georgia, serif",
+    "isi": "Jost, system-ui, sans-serif",
+    "nama": "'Allura', cursive",
+    "google": "Playfair+Display:ital,wght@0,400;1,400&family=Jost:wght@300;400&family=Allura"
+  }
+}

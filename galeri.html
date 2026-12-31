@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Galeri templat undangan pernikahan digital Undara: Kawung Marun, Senja Ungu, Daun Sage, Samudra Biru, Terakota Pagi, dan Malam Emas. Lihat pratinjau langsung lalu pilih templatmu.">
+  <meta name="theme-color" content="#f4ecdc">
+  <title>Galeri templat — Undara</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;0,6..96,600;1,6..96,400;1,6..96,500&family=Jost:wght@300;400;500&display=swap">
+  <link rel="stylesheet" href="/src/platform/ui.css">
+  <link rel="stylesheet" href="/src/platform/jualan.css">
+  <link rel="stylesheet" href="/src/platform/jualan-lanjut.css">
+  <link rel="stylesheet" href="/src/platform/pratinjau.css">
+</head>
+<body>
+  <a class="lewati" href="#halaman">Lewati ke isi</a>
+  <main id="halaman">
+    <section class="kepala-halaman berkertas">
+      <div class="wadah kepala-kisi">
+        <div>
+          <p class="etiket" data-reveal>Galeri templat</p>
+          <h1><span class="baris-judul"><span>Pilih suasana yang paling</span></span> <span class="baris-judul" style="--tunda:120ms"><span><span class="miring">terasa</span> seperti kalian.</span></span></h1>
+          <p data-reveal style="--tunda: 220ms">Tiap templat sudah ditata warna, huruf, dan geraknya. Coba pratinjau hidup di samping, lalu pakai sebelum membayar. Kamu tetap bisa berganti templat selama undangan masih draf.</p>
+        </div>
+        <div class="kepala-meta" data-reveal="kanan" style="--tunda: 200ms">
+          <div><span>Templat aktif</span><b id="meta-jumlah">-</b></div>
+          <div><span>Cara mencoba</span><b>Pratinjau hidup</b></div>
+          <div><span>Tema &amp; gaya</span><b>Bisa diubah di editor</b></div>
+        </div>
+      </div>
+    </section>
+    <section class="bagian-rapat">
+      <div class="wadah">
+        <div class="saring" role="group" aria-label="Saring templat menurut suasana" id="saring"></div>
+        <div id="galeri-templat" aria-live="polite"></div>
+        <p class="kecil redup" id="catatan-galeri" style="margin-top: 24px"></p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/src/platform/galeri.js"></script>
+</body>
+</html>

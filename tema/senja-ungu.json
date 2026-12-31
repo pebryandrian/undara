@@ -1,0 +1,22 @@
+{
+  "nama": "Senja Ungu Romantis",
+  "keterangan": "Tema kedua: ungu senja dengan aksen emas hangat.",
+  "warna": {
+    "latar": "#1d1633",
+    "kartu": "#2a2046",
+    "kartuTerang": "#3c2f63",
+    "emas": "#dcb873",
+    "gading": "#f5efe4",
+    "redup": "#cabfdc",
+    "sorot": "#f4e0ad",
+    "gelap": "#8f6f36",
+    "garis": "#2a2046",
+    "pudar": "#120d20"
+  },
+  "huruf": {
+    "judul": "'Cormorant Garamond', Georgia, serif",
+    "isi": "Jost, system-ui, sans-serif",
+    "nama": "'Great Vibes', cursive",
+    "google": "Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400&family=Great+Vibes"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "nama": "Terakota Hangat",
+  "keterangan": "Tema kelima: terakota dan krem yang hangat dengan huruf Fraunces serta nama berhuruf Sacramento.",
+  "warna": {
+    "latar": "#2b1610",
+    "kartu": "#3b1f17",
+    "kartuTerang": "#512c20",
+    "emas": "#e6b97c",
+    "gading": "#f7ede1",
+    "redup": "#d2b8a6",
+    "sorot": "#f8e0b7",
+    "gelap": "#9a6c3c",
+    "garis": "#472519",
+    "pudar": "#190b07"
+  },
+  "huruf": {
+    "judul": "'Fraunces', Georgia, serif",
+    "isi": "Jost, system-ui, sans-serif",
+    "nama": "'Sacramento', cursive",
+    "google": "Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=Sacramento&family=Jost:wght@300;400"
+  }
+}

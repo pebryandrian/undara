@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}#music::after{content:"\266A";font-size:20px}
+</style>
+<title>Undangan Kawung Marun</title>
+<meta name="claude:search" content="Contoh website undangan pernikahan digital berbahasa Indonesia untuk HP. Tamu membuka undangan, melihat jadwal dan hitung mundur, mengirim konfirmasi lewat WhatsApp, dan menyalin nomor rekening. Desain mewah marun dan emas, pintu bermotif batik kawung.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Jost:wght@300;400&family=Pinyon+Script&display=swap">
+<style>
+/* Pintu kawung bersegel terbuka ke satu kolom lapang */
+:root{--bg:#22090f;--card:#2e0f17;--gold:#c9a45c;--ivory:#f3e9d5;--muted:#c8b4a2;color-scheme:dark}
+html.terkunci,html.terkunci body{overflow:hidden}
+body{background:var(--bg);color:var(--ivory);font:300 15px/1.9 Jost,system-ui,sans-serif;text-align:center;overflow-x:hidden}
+main{position:relative;z-index:2;box-sizing:border-box;max-width:460px;margin:auto;padding-bottom:110px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
+#content:focus{outline:none}
+section{padding-block:72px}
+section+section::before{content:"";display:block;width:8px;height:8px;border:1px solid var(--gold);transform:rotate(45deg);margin:-72px auto 66px}
+h1,h2,h3{font-family:'Bodoni Moda',Didot,serif;font-weight:400;margin:0 0 20px;text-wrap:balance}
+h2{font-style:italic;font-size:1.9rem;color:var(--gold)}
+h3{font-size:1.6rem;margin-bottom:4px}
+.names{font-family:'Pinyon Script',cursive;font-size:4.2rem;line-height:1.05;color:var(--gold);margin:12px 0}
+.names span{display:block}
+.arch{border:1px solid var(--gold);outline:1px solid #c9a45c66;outline-offset:8px;border-radius:999px 999px 0 0;padding:96px 16px 48px}
+.melati{display:flex;justify-content:space-between;height:96px;margin-bottom:-12px;padding:0 20px;pointer-events:none}
+.melati i{width:9px;background:radial-gradient(circle,#fffaf0 42%,transparent 48%) 0 0/9px 12px repeat-y}
+.melati i:nth-child(even){height:64%}
+#cover{position:fixed;inset:0;z-index:5;overflow:hidden;perspective:1400px}
+.door{position:absolute;top:0;bottom:0;width:50%;background-color:var(--card);background-image:radial-gradient(ellipse 30% 46% at 50% 0,transparent 96%,#c9a45c55 98%,transparent),radial-gradient(ellipse 30% 46% at 50% 100%,transparent 96%,#c9a45c55 98%,transparent),radial-gradient(ellipse 46% 30% at 0 50%,transparent 96%,#c9a45c55 98%,transparent),radial-gradient(ellipse 46% 30% at 100% 50%,transparent 96%,#c9a45c55 98%,transparent);background-size:56px 56px;transition:transform 1.8s cubic-bezier(.6,0,.2,1)}
+.door.l{left:0;transform-origin:left;border-right:1px solid var(--gold)}
+.door.r{right:0;transform-origin:right;border-left:1px solid var(--gold)}
+.front{position:relative;height:100%;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:32px 24px;box-sizing:border-box;transition:opacity .5s}
+.plate{margin:auto;width:100%;max-width:330px;background:var(--bg);border:1px solid var(--gold);outline:1px solid var(--gold);outline-offset:6px;border-radius:999px 999px 0 0;padding:44px 16px 32px;box-sizing:border-box}
+.plate .names{font-size:3rem}
+
+/* Segel emas: berdenyut halus, retak, lalu terbelah dua saat undangan dibuka */
+.seal{position:relative;width:92px;height:92px;margin:0 auto 16px;border-radius:50%;box-shadow:0 0 0 5px #c9a45c44,0 0 20px #c9a45c2b;animation:denyut 4.5s ease-in-out infinite;transition:transform .3s ease-out}
+.seal::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f0d99a,var(--gold) 55%,#8a6a2c);transition:opacity .22s ease-out}
+.seal i{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font:italic 1.5rem 'Bodoni Moda',serif;color:var(--bg);background:radial-gradient(circle at 35% 30%,#f0d99a,var(--gold) 55%,#8a6a2c);transition:transform .42s cubic-bezier(.4,0,.7,1),opacity .42s ease-out}
+.seal .kiri{clip-path:polygon(0 0,52% 0,46% 18%,55% 31%,47% 47%,57% 60%,49% 78%,53% 100%,0 100%)}
+.seal .kanan{clip-path:polygon(100% 0,52% 0,46% 18%,55% 31%,47% 47%,57% 60%,49% 78%,53% 100%,100% 100%)}
+.seal .retak{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px);fill:none;stroke:#3a1016;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:100;pointer-events:none}
+#cover.retak .seal{animation:none;transform:rotate(-6deg) scale(1.07)}
+#cover.retak .seal .retak{animation:retak .42s ease-out forwards}
+#cover.pecah .seal::before{opacity:0}
+#cover.pecah .seal .kiri{opacity:0;transform:translate(-18px,16px) rotate(-20deg)}
+#cover.pecah .seal .kanan{opacity:0;transform:translate(18px,16px) rotate(20deg)}
+@keyframes denyut{0%,100%{box-shadow:0 0 0 5px #c9a45c44,0 0 16px #c9a45c26}50%{box-shadow:0 0 0 5px #c9a45c55,0 0 30px #c9a45c55}}
+@keyframes retak{to{stroke-dashoffset:0}}
+#cover.buka{pointer-events:none}
+#cover.buka .l{transform:rotateY(-105deg)}
+#cover.buka .r{transform:rotateY(105deg)}
+#cover.buka .front{opacity:0}
+
+/* Nama ditulis tangan: hanya aktif bila .gerak dipasang oleh JS */
+@keyframes tulis-muncul{0%{opacity:0;clip-path:inset(-18% 102% -18% -5%)}15%{opacity:1}100%{opacity:1;clip-path:inset(-18% -6% -18% -5%)}}
+@keyframes tulis{from{clip-path:inset(-18% 102% -18% -5%)}to{clip-path:inset(-18% -6% -18% -5%)}}
+.gerak .plate .tulis span{clip-path:inset(-18% 102% -18% -5%);animation:tulis-muncul 1.15s cubic-bezier(.45,.05,.25,1) both}
+.gerak .plate .tulis span:nth-child(1){animation-delay:.35s}
+.gerak .plate .tulis span:nth-child(2){animation-delay:.95s}
+.gerak .arch .tulis span{clip-path:inset(-18% 102% -18% -5%)}
+.gerak body.dibuka .arch .tulis span{animation:tulis 1.25s cubic-bezier(.45,.05,.25,1) both}
+.gerak body.dibuka .arch .tulis span:nth-child(1){animation-delay:.5s}
+.gerak body.dibuka .arch .tulis span:nth-child(2){animation-delay:1.1s}
+.tulis-selesai .tulis span{clip-path:none!important;animation:none!important;opacity:1!important}
+
+/* Tiap bagian muncul halus saat digulir */
+.gerak [data-reveal]{opacity:0;transform:translate3d(0,22px,0);transition:opacity .85s ease-out,transform .85s cubic-bezier(.22,.61,.36,1)}
+.gerak [data-reveal].tampak{opacity:1;transform:none}
+
+/* Kelopak melati jatuh: sedikit, hanya transform dan opacity, di belakang teks */
+.petals{position:fixed;inset:0;z-index:1;display:none;overflow:hidden;pointer-events:none}
+.gerak .petals{display:block}
+.petals i{position:absolute;top:-8vh;left:var(--x);width:var(--s);height:calc(var(--s)*.62);border-radius:72% 12% 72% 12%;background:radial-gradient(ellipse at 36% 30%,#fffdf8,#f3e9d5 62%,#cdb283);box-shadow:0 0 4px #f3e9d54d;filter:blur(.2px);opacity:0;animation:jatuh var(--t) linear var(--d) infinite}
+@keyframes jatuh{0%{transform:translate3d(0,-8vh,0) rotate(0deg);opacity:0}10%{opacity:.5}30%{transform:translate3d(26px,26vh,0) rotate(90deg)}55%{transform:translate3d(-14px,55vh,0) rotate(190deg)}80%{transform:translate3d(20px,84vh,0) rotate(280deg)}90%{opacity:.45}100%{transform:translate3d(-4px,112vh,0) rotate(350deg);opacity:0}}
+
+button,a.btn{display:inline-block;font:400 12px Jost,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;background:transparent;color:var(--gold);border:1px solid var(--gold);padding:13px 24px;cursor:pointer}
+button:hover,a.btn:hover{background:var(--gold);color:var(--bg)}
+button:disabled{opacity:.7;cursor:default}
+a{color:var(--gold)}
+:focus-visible{outline:2px solid var(--ivory);outline-offset:3px}
+.count{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid #c9a45c66;padding-block:18px;font-size:12px;color:var(--muted)}
+.count b{display:block;font:400 2.2rem 'Bodoni Moda',serif;color:var(--ivory);font-variant-numeric:tabular-nums}
+/* Galeri: geser, petunjuk, dan perbesar */
+.gallery{position:relative}
+.gallery:focus-visible{outline-offset:6px}
+.slides{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;border:1px solid #c9a45c88;background:var(--card)}
+.slides::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;margin:0;scroll-snap-align:center;scroll-snap-stop:always}
+.slide button{display:block;width:100%;padding:0;border:0;border-radius:0;background:none;color:var(--muted);cursor:zoom-in}
+.slide button:hover{background:none;color:var(--muted)}
+.slide button:focus-visible{outline-offset:-4px}
+.foto{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}
+.ph{position:relative;display:grid;place-items:end center;width:100%;aspect-ratio:4/5;box-sizing:border-box;background:linear-gradient(170deg,#4a1c27,var(--card));padding-bottom:14px;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+.ph small{position:absolute;left:16px;bottom:14px;font-size:10px;letter-spacing:.14em;opacity:.8}
+.galeri-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.galeri-nav button{padding:9px 16px}
+.galeri-nav button:disabled{opacity:.35;cursor:default}
+.galeri-nav button:disabled:hover{background:transparent;color:var(--gold)}
+.titik{display:flex;gap:8px}
+.titik button{width:9px;height:9px;padding:0;border-radius:50%;border:1px solid var(--gold);background:transparent}
+.titik button[aria-current="true"]{background:var(--gold)}
+.galeri-info{margin:8px 0 0;font-size:12px;line-height:1.6;color:var(--muted);letter-spacing:.06em}
+
+/* Perbesar foto */
+.lb{position:fixed;inset:0;z-index:20;background:#12060af2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:max(16px,env(safe-area-inset-top,0px)) 16px max(16px,env(safe-area-inset-bottom,0px));box-sizing:border-box}
+.lb-stage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;overflow:auto;overscroll-behavior:contain}
+.lb-frame{margin:auto;line-height:0;border:1px solid #c9a45c88;background:var(--card);overflow:hidden;touch-action:none;transition:transform .25s ease-out}
+.lb-frame.zoom{overflow:visible;cursor:grab}
+.lb-frame img{display:block;max-width:100%;max-height:calc(100vh - 190px);max-height:calc(100dvh - 190px);width:auto;height:auto;user-select:none;-webkit-user-drag:none}
+.lb-frame .ph{width:min(78vw,300px);height:auto;aspect-ratio:3/4}
+.lb-bar{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.lb-bar button{padding:10px 14px}
+.lb-bar button:disabled{opacity:.35;cursor:default}
+.lb-bar button:disabled:hover{background:transparent;color:var(--gold)}
+.lb-info{margin:0;font-size:12px;letter-spacing:.08em;color:var(--muted)}
+
+/* Linimasa cerita pasangan */
+.timeline{list-style:none;margin:0;padding:0;text-align:left}
+.timeline li{position:relative;margin-left:5px;padding:0 0 26px 30px;border-left:1px solid #c9a45c66}
+.timeline li:last-child{padding-bottom:0;border-left-color:transparent}
+.timeline li::before{content:"";position:absolute;left:-5px;top:8px;width:9px;height:9px;border:1px solid var(--gold);background:var(--bg);transform:rotate(45deg)}
+.timeline time{display:block;margin-bottom:2px;font:italic 1.15rem 'Bodoni Moda',Didot,serif;color:var(--gold)}
+.timeline p{margin:0}
+
+/* Tombol aksi bersama (kalender) */
+.aksi{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:18px}
+.aksi button{flex:1 1 200px;max-width:280px}
+input,select,textarea{box-sizing:border-box;width:100%;font:300 16px Jost,sans-serif;padding:12px 2px;margin-bottom:14px;border:0;border-bottom:1px solid #c9a45c88;border-radius:0;background:var(--bg);color:var(--ivory)}
+::placeholder{color:var(--muted)}
+#music{position:fixed;width:48px;height:48px;padding:0;border-radius:50%;font-size:0;background:var(--bg);right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:6}
+
+/* Kurangi gerakan: tanpa animasi, semua isi langsung tampil */
+@media (prefers-reduced-motion:reduce){
+  .petals,.gerak .petals,.seal .retak{display:none}
+  .door,.front,.seal,.seal::before,.seal i,.lb-frame{transition:none}
+  .slides{scroll-behavior:auto}
+  .seal{animation:none}
+  .gerak .tulis span{animation:none!important;clip-path:none!important;opacity:1!important}
+  .gerak [data-reveal]{opacity:1;transform:none;transition:none}
+}
+#music::after{content:"\266A";font-size:20px}
+</style>
+<noscript><style>#cover{display:none!important}</style></noscript>
+
+<div id="cover"><div class="door l"></div><div class="door r"></div><div class="front"><div class="plate">
+  <div class="seal" aria-hidden="true"><i class="kiri">R&thinsp;&amp;&thinsp;D</i><i class="kanan">R&thinsp;&amp;&thinsp;D</i><svg class="retak" viewBox="0 0 100 100"><path pathLength="100" d="M52 0 L46 18 L55 31 L47 47 L57 60 L49 78 L53 100"/><path pathLength="100" d="M47 47 L36 53 L31 64"/><path pathLength="100" d="M55 31 L67 37 L72 49"/></svg></div>
+  <p>Undangan Pernikahan</p>
+  <h1 class="names tulis"><span>Rina</span><span>&amp; Dimas</span></h1>
+  <p>Kepada Yth.<br><strong id="guest">Tamu Undangan</strong></p>
+  <button id="open">Buka Undangan</button>
+</div></div></div>
+
+<main id="content" tabindex="-1">
+<section style="padding-top:12px"><div class="melati" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="arch">
+  <p>Kami akan menikah</p><h2 class="names tulis"><span>Rina</span><span>&amp; Dimas</span></h2><p data-k="tanggal"></p>
+</div></section>
+<section data-reveal><h2>Mempelai</h2>
+  <h3 data-k="wanita"></h3><p data-k="ortuWanita"></p><p class="names" style="margin:0">&amp;</p>
+  <h3 data-k="pria"></h3><p data-k="ortuPria"></p></section>
+<section data-reveal><h2>Kisah Kami</h2><ol class="timeline" id="cerita"></ol></section>
+<section data-reveal><h2>Menuju Hari Bahagia</h2><div class="count" id="count"></div></section>
+<section data-reveal><h2>Acara</h2><p data-k="tanggal"></p>
+  <p><strong>Akad</strong> <span data-k="akad"></span><br><strong>Resepsi</strong> <span data-k="resepsi"></span></p>
+  <p data-k="lokasi"></p><a class="btn" id="maps" target="_blank" rel="noopener">Buka Google Maps</a>
+  <div class="aksi"><button type="button" id="kalender">Simpan ke Kalender</button></div></section>
+<section data-reveal><h2>Galeri</h2>
+  <div class="gallery" id="galeri" role="region" aria-roledescription="galeri" aria-label="Galeri foto" tabindex="0">
+    <div class="slides" id="slides" role="group" aria-label="Geser untuk melihat foto lain"></div>
+    <div class="galeri-nav"><button type="button" id="galeri-prev" aria-label="Foto sebelumnya">&larr;</button><div class="titik" id="galeri-titik" role="group" aria-label="Pilih foto"></div><button type="button" id="galeri-next" aria-label="Foto berikutnya">&rarr;</button></div>
+    <p class="galeri-info" id="galeri-info" aria-live="polite"></p>
+  </div></section>
+<section data-reveal><h2>Konfirmasi Kehadiran</h2>
+  <form id="rsvp">
+    <input id="nama" aria-label="Nama" placeholder="Nama" required>
+    <select id="hadir" aria-label="Kehadiran"><option>Hadir</option><option>Belum bisa hadir</option></select>
+    <textarea id="ucapan" aria-label="Ucapan" rows="3" placeholder="Ucapan dan doa"></textarea>
+    <button>Lanjut ke WhatsApp</button>
+  </form><p><a id="wa" target="_blank" rel="noopener" hidden>Ketuk di sini jika WhatsApp tidak terbuka</a></p></section>
+<section data-reveal><h2>Amplop Digital</h2><p>Doa restu Anda sudah sangat berarti.</p>
+  <p><span data-k="bank"></span><br><strong id="rek" data-k="rekening" style="font-size:1.4rem"></strong><br>a.n. <span data-k="pemilik"></span></p>
+  <button id="copy">Salin nomor</button></section>
+<p data-reveal>Terima kasih.<br><small>Contoh undangan, semua data fiktif.</small></p>
+</main>
+<button id="music" aria-label="Putar atau jeda musik" hidden>Jeda musik</button>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Perbesar foto" hidden>
+  <div class="lb-stage"><div class="lb-frame" id="lb-frame"></div></div>
+  <p class="lb-info" id="lb-info"></p>
+  <div class="lb-bar">
+    <button type="button" id="lb-prev" aria-label="Foto sebelumnya">&larr;</button>
+    <button type="button" id="lb-zoom" aria-label="Perbesar foto">Perbesar</button>
+    <button type="button" id="lb-next" aria-label="Foto berikutnya">&rarr;</button>
+    <button type="button" id="lb-tutup" aria-label="Tutup foto">Tutup</button>
+  </div>
+</div>
+<div class="petals" aria-hidden="true"><i style="--x:8%;--s:14px;--t:22s;--d:-3s"></i><i style="--x:24%;--s:10px;--t:27s;--d:-14s"></i><i style="--x:46%;--s:12px;--t:25s;--d:-8s"></i><i style="--x:66%;--s:9px;--t:29s;--d:-19s"></i><i style="--x:82%;--s:14px;--t:24s;--d:-11s"></i><i style="--x:93%;--s:11px;--t:28s;--d:-5s"></i></div>
+
+<script>
+/* ===== GANTI DATA PELANGGAN DI SINI (nama besar di HTML juga) ===== */
+const DATA={
+  wanita:"Rina Lestari",ortuWanita:"Putri Bapak Ahmad dan Ibu Sari",
+  pria:"Dimas Pratama",ortuPria:"Putra Bapak Budi dan Ibu Wati",
+  tanggal:"Sabtu, 12 Juni 2027",waktu:"2027-06-12T08:00:00+07:00",
+  akad:"08.00 WIB",resepsi:"11.00 WIB",
+  lokasi:"Gedung Serbaguna Melati, Bandung",
+  bank:"Bank Contoh",rekening:"0000000000",pemilik:"Rina Lestari",
+  nomorWA:"", /* format 628xxxxxxxxxx; kosong = tamu memilih kontak sendiri */
+  /* Kalender: waktu ISO 8601 dengan zona +07:00 (WIB). Isi array kosong [] untuk menyembunyikan tombol. */
+  kalender:[
+    {nama:"Akad Nikah",mulai:"2027-06-12T08:00:00+07:00",selesai:"2027-06-12T10:00:00+07:00"},
+    {nama:"Resepsi",mulai:"2027-06-12T11:00:00+07:00",selesai:"2027-06-12T14:00:00+07:00"}
+  ],
+  /* Kisah pasangan: urut dari yang terlama. Kosongkan [] untuk menyembunyikan bagian ini. */
+  cerita:[
+    {waktu:"2019",teks:"Pertemuan pertama di acara kampus, berawal dari pinjam-pinjam pulpen."},
+    {waktu:"2021",teks:"Mulai sering berjalan sore dan berbincang sampai lupa waktu."},
+    {waktu:"2024",teks:"Lamaran di depan keluarga besar, dengan doa dan restu mereka."},
+    {waktu:"2027",teks:"Menuju hari bahagia, kami mengundang Anda untuk menyaksikannya."}
+  ],
+  /* Galeri: isi src dengan alamat foto (mis. "foto/1.jpg" atau data URI). Kosongkan src untuk kotak contoh. */
+  galeri:[
+    {src:"",alt:"Foto 1"},{src:"",alt:"Foto 2"},{src:"",alt:"Foto 3"},{src:"",alt:"Foto 4"}
+  ]
+};
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+$("content").inert=true;
+document.querySelectorAll("[data-k]").forEach(e=>e.textContent=DATA[e.dataset.k]);
+$("maps").href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(DATA.lokasi);
+
+/* Nama tamu: ?to=Budi (hosting sendiri) atau #Budi-Santoso */
+let tamu=new URLSearchParams(location.search).get("to");
+if(!tamu&&location.hash.length>1)tamu=location.hash.slice(1).replace(/-/g," ");
+if(tamu){$("guest").textContent=tamu;$("nama").value=tamu}
+
+function tick(){
+  let s=Math.max(0,Math.floor((new Date(DATA.waktu)-Date.now())/1000));
+  $("count").innerHTML=[["Hari",86400],["Jam",3600],["Menit",60],["Detik",1]].map(([l,n])=>{const v=Math.floor(s/n);s%=n;return `<div><b>${v}</b>${l}</div>`}).join("");
+}
+tick();setInterval(tick,1000);
+
+/* Musik: melodi sederhana buatan browser. Ganti dengan <audio> jika punya lagu berlisensi */
+let ctx,timer,step=0;
+const nada=[523,659,784,659,587,698,880,698];
+function play(){
+  const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;
+  o.frequency.value=nada[step++%nada.length];
+  g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.07,t+.05);g.gain.exponentialRampToValueAtTime(.001,t+1.2);
+  o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+1.3);
+}
+function music(on){
+  clearInterval(timer);timer=null;
+  if(on){ctx.resume();timer=setInterval(play,600)}
+  $("music").textContent=on?"Jeda musik":"Putar musik";$("music").style.opacity=on?1:.5;
+}
+
+/* ===== Animasi: aktif hanya bila perangkat mengizinkan gerak ===== */
+const mediaReduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+const punyaAnimasi=()=>!mediaReduced.matches&&typeof IntersectionObserver!=="undefined"&&!!(window.CSS&&CSS.supports)&&CSS.supports("clip-path","inset(0px)")&&CSS.supports("animation","x 1s");
+let gerakAktif=false,pengamatTampil=null;
+function mulaiPengamat(){
+  try{
+    if(!pengamatTampil){
+      pengamatTampil=new IntersectionObserver(entri=>{
+        for(const e of entri){if(e.isIntersecting){e.target.classList.add("tampak");pengamatTampil&&pengamatTampil.unobserve(e.target)}}
+      },{threshold:.08,rootMargin:"0px 0px -6% 0px"});
+    }
+    document.querySelectorAll("[data-reveal]:not(.tampak)").forEach(s=>pengamatTampil.observe(s));
+    return true;
+  }catch(e){return false}
+}
+function aturGerak(){
+  gerakAktif=punyaAnimasi()&&mulaiPengamat();
+  root.classList.toggle("gerak",gerakAktif);
+  if(!gerakAktif){
+    if(pengamatTampil){pengamatTampil.disconnect();pengamatTampil=null}
+    document.querySelectorAll("[data-reveal]").forEach(s=>s.classList.add("tampak"));
+  }
+}
+aturGerak();
+if(mediaReduced.addEventListener)mediaReduced.addEventListener("change",aturGerak);
+else if(mediaReduced.addListener)mediaReduced.addListener(aturGerak);
+root.classList.add("terkunci");
+
+let membuka=false;
+$("open").onclick=()=>{
+  if(membuka)return;membuka=true;
+  const A=window.AudioContext||window.webkitAudioContext;
+  if(A){ctx=new A();$("music").hidden=false;music(true)}
+  const bukaPintu=()=>{
+    root.classList.remove("terkunci");document.body.classList.add("dibuka");
+    $("cover").classList.add("buka");$("cover").inert=true;
+    $("content").inert=false;scrollTo(0,0);
+    if(gerakAktif)setTimeout(()=>root.classList.add("tulis-selesai"),3800);
+    setTimeout(()=>{$("cover").hidden=true;$("content").focus({preventScroll:true})},gerakAktif?1900:80);
+  };
+  if(!gerakAktif){bukaPintu();return}
+  $("cover").classList.add("retak");
+  $("open").disabled=true;$("open").textContent="Membuka…";
+  setTimeout(()=>{$("cover").classList.add("pecah");bukaPintu()},460);
+};
+$("music").onclick=()=>music(!timer);
+
+$("rsvp").onsubmit=e=>{
+  e.preventDefault();
+  const pesan=`Halo, saya ${$("nama").value}.\nKehadiran: ${$("hadir").value}\nUcapan: ${$("ucapan").value}`;
+  const url="https://wa.me/"+DATA.nomorWA+"?text="+encodeURIComponent(pesan);
+  $("wa").href=url;$("wa").hidden=false;window.open(url,"_blank");
+};
+$("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText(DATA.rekening);$("copy").textContent="Tersalin"}
+  catch{getSelection().selectAllChildren($("rek"));$("copy").textContent="Tekan lama untuk menyalin"}
+};
+
+/* ===== Linimasa cerita pasangan ===== */
+(function(){
+  const daftar=Array.isArray(DATA.cerita)?DATA.cerita:[], ol=$("cerita");
+  const bagian=ol.closest("section");
+  if(!daftar.length){if(bagian)bagian.hidden=true;return}
+  ol.innerHTML=daftar.map(c=>{
+    const t=document.createElement("time");
+    const p=document.createElement("p");
+    t.textContent=c.waktu||"";p.textContent=c.teks||"";
+    const li=document.createElement("li");li.append(t,p);return li.outerHTML;
+  }).join("");
+})();
+
+/* ===== Simpan acara ke kalender (.ics, tanpa server) ===== */
+(function(){
+  const tombol=$("kalender"), daftar=Array.isArray(DATA.kalender)?DATA.kalender:[];
+  if(!tombol)return;
+  if(!daftar.length){tombol.hidden=true;return}
+  const esc=s=>String(s||"").replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/;/g,"\\;").replace(/,/g,"\\,");
+  const waktuISO=s=>{const d=new Date(s);return isNaN(d)?"":d.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z")};
+  function buatICS(){
+    const baris=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Undangan Kawung//ID","CALSCALE:GREGORIAN","METHOD:PUBLISH"];
+    daftar.forEach((a,i)=>{
+      const mulai=waktuISO(a.mulai), selesai=waktuISO(a.selesai||a.mulai);
+      if(!mulai)return;
+      baris.push("BEGIN:VEVENT","UID:"+Date.now()+"-"+i+"@undangan.local","DTSTAMP:"+waktuISO(Date.now()),
+        "DTSTART:"+mulai,"DTEND:"+(selesai||mulai),
+        "SUMMARY:"+esc((a.nama||"Acara")+" - "+DATA.wanita+" & "+DATA.pria),
+        "LOCATION:"+esc(DATA.lokasi),"DESCRIPTION:"+esc("Undangan pernikahan "+DATA.wanita+" & "+DATA.pria),
+        "END:VEVENT");
+    });
+    baris.push("END:VCALENDAR");
+    return baris.join("\r\n")+"\r\n";
+  }
+  tombol.onclick=()=>{
+    const isi=buatICS();
+    if(!isi.includes("BEGIN:VEVENT")){tombol.textContent="Tanggal acara belum diatur";return}
+    const namaFile=(("undangan-"+((DATA.wanita||"")+"-"+(DATA.pria||"")).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")).slice(0,60).replace(/-+$/,""))+".ics";
+    const selesai=pesan=>{tombol.textContent=pesan;setTimeout(()=>{tombol.textContent="Simpan ke Kalender"},2600)};
+    const unduh=()=>{
+      try{
+        const url=URL.createObjectURL(new Blob([isi],{type:"text/calendar;charset=utf-8"}));
+        const a=document.createElement("a");
+        a.href=url;a.download=namaFile;document.body.appendChild(a);a.click();a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),4000);
+        selesai("File kalender diunduh");
+      }catch(e){selesai("Perangkat tidak mendukung")}
+    };
+    try{
+      const file=new File([isi],namaFile,{type:"text/calendar;charset=utf-8"});
+      let bisa=false;
+      if(navigator.canShare&&navigator.share){try{bisa=navigator.canShare({files:[file]})}catch(e){bisa=false}}
+      if(bisa){
+        // Utamakan lembar bagikan HP (bisa langsung ke aplikasi kalender/WhatsApp); bila ditolak, unduh file .ics
+        navigator.share({files:[file],title:"Simpan ke kalender"})
+          .then(()=>selesai("Acara siap disimpan"))
+          .catch(err=>{if(!err||err.name!=="AbortError")unduh()});
+        return;
+      }
+    }catch(e){/* lanjut ke unduhan biasa */}
+    unduh();
+  };
+})();
+
+/* ===== Galeri: geser, pilih lewat titik, dan perbesar ===== */
+(function(){
+  const daftar=(Array.isArray(DATA.galeri)?DATA.galeri:[]).map((g,i)=>({
+    src:(g&&typeof g.src==="string")?g.src.trim():"",
+    alt:(g&&g.alt)||("Foto "+(i+1))
+  }));
+  const wadah=$("galeri"), trek=$("slides"), info=$("galeri-info");
+  if(!wadah||!trek)return;
+  if(!daftar.length){wadah.closest("section").hidden=true;return}
+  const presisi=window.CSS&&CSS.supports&&CSS.supports("scroll-snap-type","x mandatory");
+
+  function isiSlide(g,i,index){
+    const b=document.createElement("button");
+    b.type="button";b.setAttribute("aria-label","Perbesar foto "+(index+1)+" dari "+daftar.length);
+    if(g.src){
+      const img=document.createElement("img");
+      img.className="foto";img.src=g.src;img.alt=g.alt;img.decoding="async";img.loading=index?"lazy":"eager";
+      img.onerror=()=>{img.replaceWith(placeholder(g,i))};
+      b.appendChild(img);
+    }else b.appendChild(placeholder(g,i));
+    b.onclick=()=>buka(i,b);
+    return b;
+  }
+  function placeholder(g,i){
+    const d=document.createElement("span");
+    d.className="ph";d.textContent=g.alt;d.dataset.i=i;
+    if(!g.src){const s=document.createElement("small");s.textContent="Contoh foto";d.appendChild(s)}
+    return d;
+  }
+  if(presisi){
+    daftar.forEach((g,i)=>{const s=document.createElement("figure");s.className="slide";s.appendChild(isiSlide(g,i,i));trek.appendChild(s)});
+  }else{
+    // Peramban lama tanpa scroll-snap: tampilkan semua foto dalam kisi
+    trek.style.cssText="display:grid;grid-template-columns:1fr 1fr;gap:12px;overflow:visible;border:0;background:none";
+    daftar.forEach((g,i)=>{const s=document.createElement("div");s.appendChild(isiSlide(g,i,i));trek.appendChild(s)});
+    const nav=wadah.querySelector(".galeri-nav");if(nav)nav.hidden=true;
+    info.textContent="Ketuk foto untuk memperbesar.";
+  }
+
+  const titikWadah=$("galeri-titik"), prev=$("galeri-prev"), next=$("galeri-next");
+  const bulat=new Map();
+  let aktif=-1,mulaiX=null,langkah=0;
+  const jarak=()=>{const s=trek.querySelector(".slide");return s?s.getBoundingClientRect().width+16:trek.clientWidth};
+  function ke(i,halus){
+    const n=daftar.length;if(n<2)return;
+    i=(i+n)%n;
+    if(presisi)trek.scrollTo({left:i*jarak(),behavior:halus&&gerakAktif?"smooth":"auto"});
+  }
+  function tandai(i){
+    if(i===aktif)return;aktif=i;
+    bulat.forEach((b,k)=>{b.setAttribute("aria-current",k===i?"true":"false")});
+    if(prev)prev.disabled=i===0;
+    if(next)next.disabled=i===daftar.length-1;
+    info.textContent="Foto "+(i+1)+" dari "+daftar.length+(daftar.length>1?" · geser atau ketuk untuk memperbesar":" · ketuk untuk memperbesar");
+  }
+  if(presisi){
+    if(daftar.length>1){
+      daftar.forEach((g,i)=>{
+        const b=document.createElement("button");
+        b.type="button";b.setAttribute("aria-label","Lihat foto "+(i+1));b.setAttribute("aria-current","false");
+        b.onclick=()=>ke(i,true);bulat.set(i,b);titikWadah.appendChild(b);
+      });
+      if(prev)prev.onclick=()=>ke(aktif-1,true);
+      if(next)next.onclick=()=>ke(aktif+1,true);
+      const posisi=()=>{const j=jarak();if(j>0)tandai(Math.max(0,Math.min(daftar.length-1,Math.round(trek.scrollLeft/j))))};
+      let raf=0;
+      trek.addEventListener("scroll",()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;posisi()})},{passive:true});
+      trek.addEventListener("pointerdown",e=>{mulaiX=e.clientX;langkah=trek.scrollLeft},{passive:true});
+      trek.addEventListener("pointerup",e=>{
+        if(mulaiX===null||Math.abs(e.clientX-mulaiX)<8){mulaiX=null;langkah=0;return}
+        // Geser satu foto per usapan, termasuk bila trek sudah mentok di ujung
+        const geser=langkah-trek.scrollLeft;
+        if(Math.abs(geser)>4)ke(Math.round(geser/jarak()),true);
+        mulaiX=null;langkah=0;
+      });
+      trek.addEventListener("keydown",e=>{
+        if(e.key==="ArrowRight"){ke(aktif+1,true);e.preventDefault()}
+        else if(e.key==="ArrowLeft"){ke(aktif-1,true);e.preventDefault()}
+      });
+      window.addEventListener("resize",()=>{ke(aktif<0?0:aktif,false);if(aktif<0)tandai(0)},{passive:true});
+      tandai(0);
+    }else{
+      if(prev)prev.hidden=true;
+      if(next)next.hidden=true;
+      tandai(0);
+    }
+  }
+
+  /* Perbesar foto (lightbox) */
+  const lb=$("lb"),frame=$("lb-frame"),lbInfo=$("lb-info"),lbPrev=$("lb-prev"),lbNext=$("lb-next"),lbZoom=$("lb-zoom"),lbTutup=$("lb-tutup");
+  const lbBar=lb.querySelector(".lb-bar");
+  let lbIndex=0,skala=1,tx=0,ty=0;
+
+  function terapkan(){
+    frame.style.transform=skala>1?"translate("+tx+"px,"+ty+"px) scale("+skala+")":"";
+    frame.classList.toggle("zoom",skala>1);
+  }
+  function resetZoom(){skala=1;tx=0;ty=0;terapkan()}
+  function gambarLb(g,index){
+    if(g.src){
+      const img=document.createElement("img");
+      img.src=g.src;img.alt=g.alt;img.draggable=false;
+      img.onerror=()=>{img.replaceWith(placeholder(g,index));aturZoom()};
+      frame.replaceChildren(img);
+    }else frame.replaceChildren(placeholder(g,index));
+    aturZoom();
+  }
+  function aturZoom(){
+    const bisa=!!frame.querySelector("img");
+    lbZoom.disabled=!bisa;
+    lbZoom.hidden=!bisa;
+    lbZoom.textContent="Perbesar";
+    lbZoom.setAttribute("aria-label","Perbesar foto");
+  }
+  function tampilLb(i){
+    const n=daftar.length;lbIndex=(i+n)%n;resetZoom();
+    gambarLb(daftar[lbIndex],lbIndex);
+    lbInfo.textContent="Foto "+(lbIndex+1)+" dari "+n;
+    lbPrev.disabled=lbIndex===0;lbNext.disabled=lbIndex===n-1;
+    if(presisi)ke(lbIndex,false);
+  }
+  function buka(i,asal){
+    lb._asal=asal||null;
+    tampilLb(i);
+    lb.hidden=false;
+    wadah.closest("main").inert=true;
+    $("music").inert=true;
+    if(!lb.tabIndex||lb.tabIndex<0)lb.tabIndex=-1;
+    lb.focus({preventScroll:true});
+    document.documentElement.classList.add("terkunci");
+  }
+  function tutup(){
+    if(lb.hidden)return;
+    lb.hidden=true;resetZoom();
+    wadah.closest("main").inert=false;
+    $("music").inert=false;
+    document.documentElement.classList.remove("terkunci");
+    const fokus=lb._asal&&lb._asal.isConnected?lb._asal:trek.querySelector("button");
+    if(fokus)fokus.focus({preventScroll:true});
+  }
+  lbZoom.onclick=()=>{
+    skala=skala>1?1:2.4;tx=0;ty=0;terapkan();
+    lbZoom.textContent=skala>1?"Perkecil":"Perbesar";
+    lbZoom.setAttribute("aria-label",skala>1?"Perkecil foto":"Perbesar foto");
+  };
+  lbPrev.onclick=()=>tampilLb(lbIndex-1);
+  lbNext.onclick=()=>tampilLb(lbIndex+1);
+  lbTutup.onclick=tutup;
+  lb.addEventListener("click",e=>{if(e.target===lb||e.target.classList.contains("lb-stage"))tutup()});
+  // Klik ganda pada foto untuk memperbesar/memperkecil, geser saat diperbesar
+  let tekan=null;
+  frame.addEventListener("dblclick",()=>{if(!lbZoom.disabled)lbZoom.click()});
+  frame.addEventListener("pointerdown",e=>{if(skala>1){tekan={x:e.clientX-tx,y:e.clientY-ty,id:e.pointerId};frame.setPointerCapture(e.pointerId)}});
+  frame.addEventListener("pointermove",e=>{if(tekan&&e.pointerId===tekan.id){tx=e.clientX-tekan.x;ty=e.clientY-tekan.y;terapkan()}});
+  const lepas=()=>{tekan=null};
+  frame.addEventListener("pointerup",lepas);frame.addEventListener("pointercancel",lepas);
+  let sentuhX=null;
+  lb.addEventListener("touchstart",e=>{if(skala>1||e.touches.length!==1)return;sentuhX=e.touches[0].clientX},{passive:true});
+  lb.addEventListener("touchend",e=>{
+    if(sentuhX===null||skala>1)return;
+    const dx=e.changedTouches[0].clientX-sentuhX;sentuhX=null;
+    if(Math.abs(dx)>48){if(dx<0&&lbIndex<daftar.length-1)tampilLb(lbIndex+1);else if(dx>0&&lbIndex>0)tampilLb(lbIndex-1)}
+  },{passive:true});
+  document.addEventListener("keydown",e=>{
+    if(lb.hidden)return;
+    if(e.key==="Escape"){tutup();e.preventDefault()}
+    else if(e.key==="ArrowRight"){tampilLb(lbIndex+1);e.preventDefault()}
+    else if(e.key==="ArrowLeft"){tampilLb(lbIndex-1);e.preventDefault()}
+    else if(e.key==="Tab"){ // jaga fokus tetap di dalam dialog
+      const fokus=[...lbBar.querySelectorAll("button:not([disabled]):not([hidden])")];
+      if(!fokus.length)return;
+      const awal=fokus[0],akhir=fokus[fokus.length-1];
+      if(e.shiftKey&&(document.activeElement===awal||!lb.contains(document.activeElement))){akhir.focus();e.preventDefault()}
+      else if(!e.shiftKey&&(document.activeElement===akhir||!lb.contains(document.activeElement))){awal.focus();e.preventDefault()}
+    }
+  });
+  // Bila galeri tersembunyi saat halaman dimuat lalu tampil, ukur ulang posisi
+  if(presisi&&daftar.length>1){
+    const ro=typeof ResizeObserver!=="undefined"?new ResizeObserver(()=>{if(trek.clientWidth&&aktif>=0)ke(aktif,false)}):null;
+    if(ro)ro.observe(trek);
+  }
+})();
+</script>

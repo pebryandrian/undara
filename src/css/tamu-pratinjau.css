@@ -1,0 +1,14 @@
+/* Gaya khusus mode pratinjau editor (iframe). Dimuat terakhir agar menimpa aturan dasar. */
+html.pratinjau .sampul {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+html.pratinjau .sampul.buka,
+html.pratinjau .sampul[hidden] { display: none !important; }
+html.pratinjau .pintu { transition-duration: .2s; }
+html.pratinjau main { padding-bottom: 32px; }
+html.pratinjau section { padding-block: 40px; }
+html.pratinjau section + section::before { margin: -40px auto 34px; }
+.pratinjau-kosong { min-height: 70vh; display: grid; place-items: center; padding: 48px 24px; text-align: center; color: var(--redup, #c8b4a2); }
+.pratinjau-kosong p { max-width: 26ch; margin: 0; font-size: 14px; line-height: 1.7; }

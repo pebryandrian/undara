@@ -1,0 +1,24 @@
+/* ===== ACARA: hitung mundur & tombol aksi ===== */
+.hitung {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-block: 1px solid var(--emas-40);
+  padding-block: 18px;
+  font-size: 12px;
+  color: var(--redup);
+}
+.hitung b {
+  display: block;
+  font: 400 2.2rem var(--huruf-judul);
+  color: var(--gading);
+  font-variant-numeric: tabular-nums;
+}
+
+.aksi {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.aksi button { flex: 1 1 200px; max-width: 280px; }

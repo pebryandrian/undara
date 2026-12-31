@@ -1,0 +1,22 @@
+{
+  "nama": "Malam Emas",
+  "keterangan": "Tema keenam: hitam pekat dan emas untuk acara malam, dengan huruf Libre Baskerville dan nama berhuruf Italianno.",
+  "warna": {
+    "latar": "#0d0c0f",
+    "kartu": "#19171c",
+    "kartuTerang": "#27232c",
+    "emas": "#dcb56a",
+    "gading": "#f2ede2",
+    "redup": "#bab2a4",
+    "sorot": "#f4dda5",
+    "gelap": "#8d7037",
+    "garis": "#211e26",
+    "pudar": "#070608"
+  },
+  "huruf": {
+    "judul": "'Libre Baskerville', Georgia, serif",
+    "isi": "Jost, system-ui, sans-serif",
+    "nama": "'Italianno', cursive",
+    "google": "Libre+Baskerville:ital,wght@0,400;1,400&family=Italianno&family=Jost:wght@300;400"
+  }
+}

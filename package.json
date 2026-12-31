@@ -1,0 +1,24 @@
+{
+  "name": "undara",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Undara — platform undangan pernikahan digital: halaman jualan, galeri templat, editor dengan pratinjau, checkout, pembayaran sandbox, dashboard pelanggan, admin, dan halaman tamu dengan RSVP. Vite + Node.js + SQLite.",
+  "type": "module",
+  "scripts": {
+    "dev": "node skrip/dev.mjs",
+    "dev:api": "node --watch server/index.js",
+    "dev:vite": "vite",
+    "build": "vite build",
+    "preview": "node server/index.js",
+    "start": "node server/index.js",
+    "test": "node --test tests/",
+    "db:siap": "node skrip/siapkan-db.mjs",
+    "migrasi:status": "node skrip/migrasi-status.mjs",
+    "admin:baru": "node skrip/admin-baru.mjs",
+    "demo:akun": "node skrip/akun-demo.mjs",
+    "pelanggan:baru": "node skrip/pelanggan-baru.mjs"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}

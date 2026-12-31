@@ -1,0 +1,60 @@
+/* ===== GAYA TEMPLAT: variasi tata letak yang bisa dipilih pelanggan =====
+   Atribut data-gaya dipasang di <html> oleh src/js/tamu/mulai.js.
+   Tanpa atribut (atau "kawung") = tampilan lengkung kawung seperti biasa.
+   - polos   : garis tunggal, sudut tegas, tanpa lengkung & untaian melati
+   - bingkai : bingkai ganda dengan sudut siku, pemisah berupa garis lurus */
+
+/* ---------- POLOS: minimalis ---------- */
+html[data-gaya="polos"] .pintu {
+  background-image: repeating-linear-gradient(90deg, transparent 0 26px, var(--emas-17) 26px 27px);
+  background-size: auto;
+}
+html[data-gaya="polos"] .papan {
+  border-radius: 2px;
+  outline: 0;
+  padding: 44px 20px 32px;
+}
+html[data-gaya="polos"] .papan .nama-besar { font-size: 2.8rem; }
+html[data-gaya="polos"] .segel { border-radius: 4px; }
+html[data-gaya="polos"] .segel::before,
+html[data-gaya="polos"] .segel i { border-radius: 4px; }
+html[data-gaya="polos"] .lengkung {
+  border-radius: 2px;
+  outline: 0;
+  padding: 56px 16px 40px;
+}
+html[data-gaya="polos"] .melati { display: none; }
+html[data-gaya="polos"] h2 { font-style: normal; letter-spacing: .015em; }
+html[data-gaya="polos"] section + section::before {
+  width: 40px;
+  height: 1px;
+  border: 0;
+  transform: none;
+  background: var(--emas-53);
+}
+
+/* ---------- BINGKAI: klasik berbingkai ganda ---------- */
+html[data-gaya="bingkai"] .pintu {
+  background-image: repeating-linear-gradient(90deg, transparent 0 18px, var(--emas-17) 18px 19px);
+  background-size: auto;
+}
+html[data-gaya="bingkai"] .papan {
+  border-radius: 0;
+  outline: 1px solid var(--emas-40);
+  outline-offset: -8px;
+  padding: 46px 22px 36px;
+}
+html[data-gaya="bingkai"] .lengkung {
+  border-radius: 0;
+  outline: 1px solid var(--emas-40);
+  outline-offset: -8px;
+  padding: 72px 16px 44px;
+}
+html[data-gaya="bingkai"] .melati { display: none; }
+html[data-gaya="bingkai"] section + section::before {
+  width: 72px;
+  height: 1px;
+  border: 0;
+  transform: none;
+  background: linear-gradient(90deg, transparent, var(--emas) 20%, var(--emas) 80%, transparent);
+}

@@ -1,0 +1,29 @@
+/* ===== MEMPELAI & LINIMASA CERITA ===== */
+.mempelai-ampel { margin: 0; }
+
+.timeline { list-style: none; margin: 0; padding: 0; text-align: left; }
+.timeline li {
+  position: relative;
+  margin-left: 5px;
+  padding: 0 0 26px 30px;
+  border-left: 1px solid var(--emas-40);
+}
+.timeline li:last-child { padding-bottom: 0; border-left-color: transparent; }
+.timeline li::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 8px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--emas);
+  background: var(--latar);
+  transform: rotate(45deg);
+}
+.timeline time {
+  display: block;
+  margin-bottom: 2px;
+  font: italic 1.15rem var(--huruf-judul);
+  color: var(--emas);
+}
+.timeline p { margin: 0; }
