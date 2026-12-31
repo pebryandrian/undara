@@ -181,6 +181,9 @@ try {
     ['galeri /galeri', '/galeri', '#daftar-galeri'],
     ['masuk /masuk', '/masuk', '#form-masuk'],
     ['lupa kata sandi /masuk?mode=lupa', '/masuk?mode=lupa', '#form-lupa-sandi'],
+    ['verifikasi email /verifikasi-email', '/verifikasi-email?token=tidak-ada', '#judul-verifikasi'],
+    ['kebijakan privasi /privasi', '/privasi', '#halaman h1'],
+    ['syarat layanan /syarat', '/syarat', '#halaman h1'],
   ]) {
     await page.goto(DASAR + jalur, { waitUntil: 'networkidle' });
     await page.waitForSelector(tunggu, { timeout: 10000 }).catch(() => {});
@@ -279,6 +282,10 @@ try {
       lapor('fokus kembali ke tombol Ganti templat setelah Escape',
         await pAdmin.evaluate(() => !!(document.activeElement && document.activeElement.hasAttribute('data-ganti-templat'))));
     }
+    await pAdmin.locator('#tab-audit').click();
+    await pAdmin.waitForFunction(() => /Audit admin/i.test(document.querySelector('#admin-isi')?.innerText || ''), null, { timeout: 10000 }).catch(() => {});
+    await pAdmin.waitForTimeout(400);
+    await auditAxe(pAdmin, 'admin tab audit');
   }
   await ctxAdmin.close();
 } catch (e) {

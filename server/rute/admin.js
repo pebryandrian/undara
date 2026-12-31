@@ -7,8 +7,10 @@ import { bacaFitur, templatPublik, paketPublik } from './publik.js';
 import { GAYA_TEMPLAT } from '../layanan/undangan.js';
 import { pesananLengkap } from '../layanan/pesanan.js';
 import { refundOlehAdmin } from '../layanan/pembayaran.js';
-import { ringkasRsvp, daftarRsvp, semuaRsvp, aturSembunyiRsvp, hapusRsvp } from '../layanan/rsvp.js';
+import { ringkasRsvp, daftarRsvp, semuaRsvp, aturSembunyiRsvp, hapusRsvp, ambilRsvp } from '../layanan/rsvp.js';
 import { csvRsvp, kirimCsv } from '../layanan/csv.js';
+import { catatAudit, daftarAudit } from '../layanan/audit.js';
+import { kirimNotifikasiRefund } from '../layanan/notifikasi.js';
 
 const POLA_KODE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STATUS_PESANAN = ['menunggu_bayar', 'dibayar', 'kedaluwarsa', 'dikembalikan', 'dibatalkan'];
@@ -122,7 +124,7 @@ export function daftarkanRute(router, { db, konteks }) {
   });
 
   router.tambah('POST', '/app/api/admin/templat', async (req, res, ctx) => {
-    wajibAdmin(ctx);
+    const admin = wajibAdmin(ctx);
     const kode = kodeValid(ctx.body.kode, 'Kode templat');
     if (db.prepare('SELECT 1 FROM templat WHERE kode = ?').get(kode)) throw new HttpError(409, 'Kode templat sudah dipakai.', { kolom: 'kode' });
     const isi = rapikanTemplat(ctx.body);
@@ -130,11 +132,12 @@ export function daftarkanRute(router, { db, konteks }) {
     const id = idBaru('tpl_');
     db.prepare(`INSERT INTO templat (id, kode, nama, deskripsi, suasana, tema, gaya, pratinjau, aktif, urutan, dibuat_pada, diubah_pada)
       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`).run(id, kode, isi.nama, isi.deskripsi, isi.suasana, isi.tema, isi.gaya, isi.aktif, isi.urutan, waktu, waktu);
+    catatAudit(db, admin, 'templat.buat', { targetJenis: 'templat', targetId: id, detail: { kode, nama: isi.nama, aktif: !!isi.aktif } });
     return [201, { templat: db.prepare('SELECT * FROM templat WHERE id = ?').get(id) }];
   });
 
   router.tambah('PUT', '/app/api/admin/templat/:id', async (req, res, ctx) => {
-    wajibAdmin(ctx);
+    const admin = wajibAdmin(ctx);
     const ada = db.prepare('SELECT * FROM templat WHERE id = ?').get(ctx.params.id);
     if (!ada) throw new HttpError(404, 'Templat tidak ditemukan.');
     const isi = rapikanTemplat(ctx.body, { sebagian: true });
@@ -146,7 +149,9 @@ export function daftarkanRute(router, { db, konteks }) {
     if (!kolom.length) throw new HttpError(422, 'Tidak ada perubahan yang dikirim.');
     const set = kolom.map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE templat SET ${set}, diubah_pada = ? WHERE id = ?`).run(...kolom.map((k) => isi[k]), sekarang(), ada.id);
-    return [200, { templat: db.prepare('SELECT * FROM templat WHERE id = ?').get(ada.id) }];
+    const baru = db.prepare('SELECT * FROM templat WHERE id = ?').get(ada.id);
+    catatAudit(db, admin, 'templat.ubah', { targetJenis: 'templat', targetId: ada.id, detail: { kode: ada.kode, nama: baru.nama, perubahan: isi } });
+    return [200, { templat: baru }];
   });
 
   // ---------- Paket ----------
@@ -181,17 +186,18 @@ export function daftarkanRute(router, { db, konteks }) {
   });
 
   router.tambah('POST', '/app/api/admin/paket', async (req, res, ctx) => {
-    wajibAdmin(ctx);
+    const admin = wajibAdmin(ctx);
     const kode = kodeValid(ctx.body.kode, 'Kode paket');
     if (db.prepare('SELECT 1 FROM paket WHERE kode = ?').get(kode)) throw new HttpError(409, 'Kode paket sudah dipakai.', { kolom: 'kode' });
     const isi = rapikanPaket(ctx.body);
     db.prepare(`INSERT INTO paket (kode, nama, harga, masa_aktif_hari, batas_foto, fitur, aktif, urutan, diubah_pada)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(kode, isi.nama, isi.harga, isi.masa_aktif_hari, isi.batas_foto, isi.fitur || '[]', isi.aktif, isi.urutan, sekarang());
+    catatAudit(db, admin, 'paket.buat', { targetJenis: 'paket', targetId: kode, detail: { kode, nama: isi.nama, harga: isi.harga, aktif: !!isi.aktif } });
     return [201, { paket: db.prepare('SELECT * FROM paket WHERE kode = ?').get(kode) }];
   });
 
   router.tambah('PUT', '/app/api/admin/paket/:kode', async (req, res, ctx) => {
-    wajibAdmin(ctx);
+    const admin = wajibAdmin(ctx);
     const ada = db.prepare('SELECT * FROM paket WHERE kode = ?').get(ctx.params.kode);
     if (!ada) throw new HttpError(404, 'Paket tidak ditemukan.');
     const isi = rapikanPaket(ctx.body, { sebagian: true });
@@ -203,6 +209,7 @@ export function daftarkanRute(router, { db, konteks }) {
     if (!kolom.length) throw new HttpError(422, 'Tidak ada perubahan yang dikirim.');
     const set = kolom.map((k) => `${k} = ?`).join(', ');
     db.prepare(`UPDATE paket SET ${set}, diubah_pada = ? WHERE kode = ?`).run(...kolom.map((k) => isi[k]), sekarang(), ada.kode);
+    catatAudit(db, admin, 'paket.ubah', { targetJenis: 'paket', targetId: ada.kode, detail: { kode: ada.kode, nama: ada.nama, perubahan: isi } });
     return [200, { paket: db.prepare('SELECT * FROM paket WHERE kode = ?').get(ada.kode) }];
   });
 
@@ -237,11 +244,13 @@ export function daftarkanRute(router, { db, konteks }) {
     const alasan = teks(ctx.body.alasan, 'Alasan pengembalian dana', { min: 5, maks: 200 });
     const order = refundOlehAdmin(db, ctx.params.id, alasan);
     db.prepare("UPDATE pesanan SET catatan = ? WHERE id = ?").run(`Dana dikembalikan (${admin.email}): ${alasan}`, order.id);
+    catatAudit(db, admin, 'pesanan.refund', { targetJenis: 'pesanan', targetId: order.id, detail: { nomor: order.nomor, jumlah: order.harga, alasan } });
+    await kirimNotifikasiRefund(db, konteks, req, order.id, alasan);
     return [200, { pesanan: pesananLengkap(db, db.prepare('SELECT * FROM pesanan WHERE id = ?').get(order.id)) }];
   });
 
   router.tambah('POST', '/app/api/admin/pesanan/:id/kedaluwarsa', async (req, res, ctx) => {
-    wajibAdmin(ctx);
+    const admin = wajibAdmin(ctx);
     const order = db.prepare('SELECT * FROM pesanan WHERE id = ?').get(ctx.params.id);
     if (!order) throw new HttpError(404, 'Pesanan tidak ditemukan.');
     if (order.status !== 'menunggu_bayar') throw new HttpError(409, 'Hanya pesanan yang menunggu pembayaran yang bisa dijadikan kedaluwarsa.');
@@ -251,6 +260,7 @@ export function daftarkanRute(router, { db, konteks }) {
       db.prepare("UPDATE pembayaran SET status = 'kedaluwarsa', diubah_pada = ? WHERE pesanan_id = ? AND status = 'menunggu'").run(waktu, order.id);
       db.prepare("UPDATE undangan SET status = 'draf', diubah_pada = ? WHERE id = ? AND status = 'menunggu_bayar'").run(waktu, order.undangan_id);
     });
+    catatAudit(db, admin, 'pesanan.kedaluwarsa', { targetJenis: 'pesanan', targetId: order.id, detail: { nomor: order.nomor } });
     return [200, { pesanan: pesananLengkap(db, db.prepare('SELECT * FROM pesanan WHERE id = ?').get(order.id)) }];
   });
 
@@ -290,18 +300,27 @@ export function daftarkanRute(router, { db, konteks }) {
   });
 
   router.tambah('POST', '/app/api/admin/undangan/:id/rsvp/:rsvpId/sembunyikan', async (req, res, ctx) => {
-    wajibAdmin(ctx);
-    const undangan = db.prepare('SELECT id FROM undangan WHERE id = ?').get(ctx.params.id);
+    const admin = wajibAdmin(ctx);
+    const undangan = db.prepare('SELECT id, slug FROM undangan WHERE id = ?').get(ctx.params.id);
     if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
     const rsvp = aturSembunyiRsvp(db, undangan.id, ctx.params.rsvpId, ctx.body.sembunyikan);
+    catatAudit(db, admin, rsvp.disembunyikan ? 'rsvp.sembunyikan' : 'rsvp.tampilkan', {
+      targetJenis: 'rsvp', targetId: rsvp.id,
+      detail: { undangan_id: undangan.id, slug: undangan.slug, nama: rsvp.nama },
+    });
     return [200, { rsvp, ringkasan: ringkasRsvp(db, undangan.id) }];
   });
 
   router.tambah('DELETE', '/app/api/admin/undangan/:id/rsvp/:rsvpId', async (req, res, ctx) => {
-    wajibAdmin(ctx);
-    const undangan = db.prepare('SELECT id FROM undangan WHERE id = ?').get(ctx.params.id);
+    const admin = wajibAdmin(ctx);
+    const undangan = db.prepare('SELECT id, slug FROM undangan WHERE id = ?').get(ctx.params.id);
     if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
+    const rsvp = ambilRsvp(db, undangan.id, ctx.params.rsvpId);
     hapusRsvp(db, undangan.id, ctx.params.rsvpId);
+    catatAudit(db, admin, 'rsvp.hapus', {
+      targetJenis: 'rsvp', targetId: ctx.params.rsvpId,
+      detail: { undangan_id: undangan.id, slug: undangan.slug, nama: rsvp ? rsvp.nama : '' },
+    });
     return [200, { ok: true, ringkasan: ringkasRsvp(db, undangan.id) }];
   });
 
@@ -316,7 +335,8 @@ export function daftarkanRute(router, { db, konteks }) {
      Pilihan tema/gaya pelanggan di data.tampilan tetap dihormati; setiap perubahan dicatat di riwayat_templat. */
   router.tambah('PUT', '/app/api/admin/undangan/:id/templat', async (req, res, ctx) => {
     const admin = wajibAdmin(ctx);
-    const undangan = db.prepare('SELECT id, templat_id FROM undangan WHERE id = ?').get(ctx.params.id);
+    const undangan = db.prepare(`SELECT un.id, un.slug, un.templat_id, t.kode AS templat_kode
+      FROM undangan un JOIN templat t ON t.id = un.templat_id WHERE un.id = ?`).get(ctx.params.id);
     if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
     const kode = String(ctx.body.templat_kode == null ? '' : ctx.body.templat_kode).trim().toLowerCase();
     if (!kode || !POLA_KODE.test(kode) || kode.includes('--')) {
@@ -330,6 +350,10 @@ export function daftarkanRute(router, { db, konteks }) {
         db.prepare(`INSERT INTO riwayat_templat (id, undangan_id, templat_lama_id, templat_baru_id, diubah_oleh, dibuat_pada)
           VALUES (?, ?, ?, ?, ?, ?)`).run(idBaru('rwt_'), undangan.id, undangan.templat_id || null, templat.id, admin.id, waktu);
         db.prepare('UPDATE undangan SET templat_id = ?, diubah_pada = ? WHERE id = ?').run(templat.id, waktu, undangan.id);
+        catatAudit(db, admin, 'undangan.ganti_templat', {
+          targetJenis: 'undangan', targetId: undangan.id,
+          detail: { undangan_id: undangan.id, slug: undangan.slug, dari: undangan.templat_kode, ke: templat.kode },
+        });
       });
     }
     return [200, {
@@ -339,9 +363,20 @@ export function daftarkanRute(router, { db, konteks }) {
     }];
   });
 
+  // ---------- Audit admin ----------
+  router.tambah('GET', '/app/api/admin/audit', async (req, res, ctx) => {
+    wajibAdmin(ctx);
+    const hasil = daftarAudit(db, {
+      halaman: ctx.query.get('halaman'),
+      batas: ctx.query.get('batas'),
+      q: ctx.query.get('q') || '',
+    });
+    return [200, hasil];
+  });
+
   // ---------- Akun admin ----------
   router.tambah('POST', '/app/api/admin/admin', async (req, res, ctx) => {
-    wajibAdmin(ctx);
+    const admin = wajibAdmin(ctx);
     const nama = teks(ctx.body.nama, 'Nama', { min: 2, maks: 80 });
     const email = emailValid(ctx.body.email);
     const sandi = sandiValid(ctx.body.sandi);
@@ -350,6 +385,7 @@ export function daftarkanRute(router, { db, konteks }) {
     const id = idBaru('usr_');
     db.prepare(`INSERT INTO pengguna (id, peran, nama, email, telepon, sandi_hash, dibuat_pada) VALUES (?, 'admin', ?, ?, NULL, ?, ?)`)
       .run(id, nama, email, hashSandi(sandi), sekarang());
+    catatAudit(db, admin, 'admin.buat', { targetJenis: 'pengguna', targetId: id, detail: { email, nama } });
     return [201, { pengguna: { id, peran: 'admin', nama, email } }];
   });
 }

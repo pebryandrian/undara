@@ -1,4 +1,5 @@
 /* Rute publik: katalog templat & paket, tema untuk pratinjau, undangan tamu, dan RSVP tanpa akun. */
+import fs from 'node:fs';
 import { HttpError } from '../http.js';
 import { sekarang } from '../db.js';
 import { alamatIp, hashIp } from '../keamanan.js';
@@ -60,7 +61,18 @@ export function undanganPublik(db, slug) {
 }
 
 export function daftarkanRute(router, { db, konteks }) {
-  router.tambah('GET', '/app/api/kesehatan', async () => [200, { ok: true, waktu: sekarang() }]);
+  router.tambah('GET', '/app/api/kesehatan', async () => {
+    db.prepare('SELECT 1 AS n').get();
+    const folderUnggahan = !!(konteks.folderUnggahan && fs.existsSync(konteks.folderUnggahan));
+    const folderOutbox = !!(konteks.folderOutbox && fs.existsSync(konteks.folderOutbox));
+    return [200, {
+      ok: true,
+      waktu: sekarang(),
+      basis_data: 'ok',
+      folder_unggahan: folderUnggahan,
+      folder_outbox: folderOutbox,
+    }];
+  });
 
   router.tambah('GET', '/app/api/publik/katalog', async () => {
     return [200, { templat: templatPublik(db), paket: paketPublik(db), tema: konteks.tema }];

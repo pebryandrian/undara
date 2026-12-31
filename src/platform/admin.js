@@ -10,6 +10,7 @@ let tabAktif = 'ringkasan';
 const BATAS_ADMIN = 10;
 const statePesanan = { q: '', halaman: 1, status: 'semua' };
 const stateUndangan = { q: '', halaman: 1 };
+const stateAudit = { q: '', halaman: 1 };
 let petaPesanan = new Map();
 let petaUndanganAdmin = new Map();
 let dialogAktif = null;
@@ -20,7 +21,52 @@ const TAB = [
   { id: 'paket', label: 'Paket & harga' },
   { id: 'pesanan', label: 'Pesanan & pembayaran' },
   { id: 'undangan', label: 'Undangan & RSVP' },
+  { id: 'audit', label: 'Audit' },
 ];
+
+const LABEL_AUDIT = {
+  'templat.buat': 'Tambah templat',
+  'templat.ubah': 'Ubah templat',
+  'paket.buat': 'Tambah paket',
+  'paket.ubah': 'Ubah paket',
+  'pesanan.refund': 'Refund pesanan',
+  'pesanan.kedaluwarsa': 'Tandai kedaluwarsa',
+  'rsvp.sembunyikan': 'Sembunyikan ucapan',
+  'rsvp.tampilkan': 'Tampilkan ucapan',
+  'rsvp.hapus': 'Hapus RSVP',
+  'undangan.ganti_templat': 'Ganti templat undangan',
+  'admin.buat': 'Tambah admin',
+};
+
+function waktuAudit(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso || '';
+  return `${tanggalPendek(iso)} ${d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+function ringkasAudit(c) {
+  const d = c.detail || {};
+  switch (c.aksi) {
+    case 'templat.buat': return d.nama ? `${d.nama} (${d.kode})` : (d.kode || '');
+    case 'templat.ubah': {
+      const ubah = Object.entries(d.perubahan || {}).map(([k, v]) => `${k}: ${v}`).join(', ');
+      return `${d.nama || d.kode || ''}${ubah ? ' — ' + ubah : ''}`;
+    }
+    case 'paket.buat': return `${d.nama || d.kode || ''} · ${rupiah(d.harga || 0)}`;
+    case 'paket.ubah': {
+      const ubah = Object.entries(d.perubahan || {}).map(([k, v]) => `${k}: ${v}`).join(', ');
+      return `${d.kode || ''}${ubah ? ' — ' + ubah : ''}`;
+    }
+    case 'pesanan.refund': return `${d.nomor || ''} · ${rupiah(d.jumlah || 0)}${d.alasan ? ' · ' + d.alasan : ''}`;
+    case 'pesanan.kedaluwarsa': return d.nomor || '';
+    case 'rsvp.sembunyikan':
+    case 'rsvp.tampilkan':
+    case 'rsvp.hapus': return `${d.nama || ''}${d.slug ? ' · /u/' + d.slug : ''}`;
+    case 'undangan.ganti_templat': return `${d.slug || ''} · ${d.dari || '—'} → ${d.ke || '—'}`;
+    case 'admin.buat': return `${d.nama || ''} (${d.email || ''})`;
+    default: return c.detail ? JSON.stringify(d) : '';
+  }
+}
 
 const LABEL_GAYA = { kawung: 'Kawung (lengkung klasik)', polos: 'Polos (minimalis)', bingkai: 'Bingkai (klasik berbingkai)' };
 
@@ -505,6 +551,53 @@ async function tabUndangan(wadah) {
   await muat();
 }
 
+/* ---------- Audit admin ---------- */
+async function tabAudit(wadah) {
+  wadah.replaceChildren();
+  const state = stateAudit;
+  let urutan = 0;
+
+  const { form: formCari } = formCariAdmin({
+    id: 'cari-audit', nilai: state.q, placeholder: 'Cari aksi, admin, target, atau detail…',
+    saatCari: (nilai) => { if (nilai === state.q) return; state.q = nilai; state.halaman = 1; muat(); },
+  });
+  const hasil = h('div');
+  wadah.replaceChildren(formCari, hasil);
+
+  async function muat() {
+    const saya = ++urutan;
+    hasil.replaceChildren(keadaanMemuat('Memuat catatan audit…'));
+    const params = new URLSearchParams({ batas: String(BATAS_ADMIN), halaman: String(state.halaman) });
+    if (state.q) params.set('q', state.q);
+    let data;
+    try { data = await api('/app/api/admin/audit?' + params.toString()); }
+    catch (err) { if (saya === urutan) hasil.replaceChildren(keadaanGalat(err.message)); return; }
+    if (saya !== urutan) return;
+    const daftar = data.catatan || [];
+    const total = Number(data.total) || 0;
+    const halaman = data.halaman || 1;
+    const halamanTotal = data.halaman_total || 1;
+    hasil.replaceChildren(
+      h('div', { class: 'panel' },
+        h('div', { class: 'panel-kepala' }, h('h2', null, `Audit admin (${total})`), h('span', { class: 'kecil redup' }, `Tindakan admin terbaru di atas · ${BATAS_ADMIN} per halaman`)),
+        daftar.length ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
+          h('thead', null, h('tr', null, h('th', null, 'Waktu'), h('th', null, 'Admin'), h('th', null, 'Aksi'), h('th', null, 'Target'), h('th', null, 'Detail'))),
+          h('tbody', null, daftar.map((c) => h('tr', null,
+            h('td', { style: 'white-space: nowrap; text-align: left' }, waktuAudit(c.dibuat_pada)),
+            h('td', null, c.admin_nama || '—', c.admin_email ? h('div', null, h('span', { class: 'kecil redup' }, c.admin_email)) : null),
+            h('td', null, h('strong', null, LABEL_AUDIT[c.aksi] || c.aksi)),
+            h('td', null, c.target_jenis ? `${c.target_jenis} / ${c.target_id || '—'}` : '—'),
+            h('td', { style: 'white-space: normal; min-width: 220px; text-align: left' }, ringkasAudit(c) || '—')
+          )))
+        )) : h('div', { class: 'panel-isi' }, keadaanKosong('Belum ada catatan audit', 'Tindakan admin seperti mengubah katalog, refund, moderasi ucapan, dan ganti templat akan tercatat di sini.', null)),
+        pagerAdmin({ halaman, halamanTotal, total, satuan: 'catatan', saatHal: (h) => { state.halaman = h; muat(); } })
+      )
+    );
+  }
+
+  await muat();
+}
+
 async function bukaGantiTemplat(u) {
   let data;
   let riwayat = [];
@@ -633,6 +726,7 @@ async function bukaTab(id) {
   else if (id === 'paket') await tabPaket(wadah);
   else if (id === 'pesanan') await tabPesanan(wadah);
   else if (id === 'undangan') await tabUndangan(wadah);
+  else if (id === 'audit') await tabAudit(wadah);
 }
 
 async function mulai() {
@@ -650,7 +744,7 @@ async function mulai() {
         h('div', null,
           h('p', { class: 'etiket' }, 'Admin'),
           h('h1', null, 'Kelola Undara'),
-          h('p', null, 'Atur katalog, awasi pesanan dan pembayaran, serta lihat rekap RSVP.')
+          h('p', null, 'Atur katalog, awasi pesanan dan pembayaran, moderasi ucapan, serta telusuri jejak audit.')
         ),
         h('span', { class: 'etalase' }, 'Meja kerja admin')
       )

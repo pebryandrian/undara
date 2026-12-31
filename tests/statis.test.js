@@ -22,7 +22,7 @@ before(async () => {
 });
 after(async () => { if (server) await new Promise((r) => server.close(r)); });
 
-const halaman = ['/', '/galeri', '/masuk', '/editor', '/checkout', '/bayar', '/dashboard', '/admin'];
+const halaman = ['/', '/galeri', '/masuk', '/reset-sandi', '/verifikasi-email', '/privasi', '/syarat', '/editor', '/checkout', '/bayar', '/dashboard', '/admin'];
 
 test('halaman platform dilayani dengan URL bersih dan header keamanan', { skip: !adaBuild }, async () => {
   for (const jalur of halaman) {
@@ -34,6 +34,16 @@ test('halaman platform dilayani dengan URL bersih dan header keamanan', { skip: 
     assert.ok(res.headers.get('content-security-policy'), 'CSP ada di ' + jalur);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  }
+});
+
+test('halaman legal & verifikasi email tersedia dan memuat kerangka', { skip: !adaBuild }, async () => {
+  for (const [jalur, pola] of [['/privasi', /Kebijakan Privasi/], ['/syarat', /Syarat Layanan/], ['/verifikasi-email', /Verifikasi email/]]) {
+    const res = await fetch(dasar + jalur);
+    assert.equal(res.status, 200, jalur);
+    const html = await res.text();
+    assert.match(html, pola, jalur);
+    assert.match(html, /<main id="halaman"/, jalur + ' punya kerangka');
   }
 });
 

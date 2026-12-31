@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4ecdc">
+  <title>Kebijakan Privasi — Undara</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;0,6..96,600;1,6..96,400;1,6..96,500&family=Jost:wght@300;400;500&display=swap">
+  <link rel="stylesheet" href="/src/platform/ui.css">
+</head>
+<body>
+  <a class="lewati" href="#halaman">Lewati ke isi</a>
+  <header class="kepala">
+    <div class="wadah kepala-dalam">
+      <a class="merek" href="/" aria-label="Undara — beranda"><span class="merek-tanda" aria-hidden="true"></span><span>Undara</span></a>
+      <nav class="nav-utama" aria-label="Navigasi utama">
+        <a href="/galeri">Templat</a>
+        <a href="/#harga">Harga</a>
+        <a href="/privasi" aria-current="page">Privasi</a>
+        <a href="/syarat">Syarat</a>
+      </nav>
+    </div>
+  </header>
+  <main id="halaman" class="halaman-dokumen">
+    <p class="etiket">Legal</p>
+    <h1>Kebijakan Privasi</h1>
+    <p class="kecil redup">Terakhir diperbarui: Januari 2027</p>
+    <p>Kebijakan ini menjelaskan data apa yang dikumpulkan Undara saat kamu memakai layanan undangan pernikahan digital kami, bagaimana data tersebut dipakai, dan pilihan yang kamu miliki. Dokumen ini adalah rancangan operasional; tinjau kembali bersama penasihat hukum sebelum dipakai di produksi.</p>
+
+    <h2>Data yang kami kumpulkan</h2>
+    <ul>
+      <li><strong>Data akun</strong> — nama, alamat email, kata sandi dalam bentuk hash (bukan teks asli), dan status verifikasi email.</li>
+      <li><strong>Data undangan</strong> — nama mempelai, jadwal dan lokasi acara, cerita, kontak WhatsApp, info amplop digital, foto galeri yang kamu unggah, serta tema/gaya yang kamu pilih.</li>
+      <li><strong>Data RSVP tamu</strong> — nama tamu, kehadiran, jumlah tamu, ucapan, dan hash alamat IP untuk pembatasan laju. Tamu tidak perlu membuat akun.</li>
+      <li><strong>Data pesanan &amp; pembayaran</strong> — paket yang dipilih, nomor pesanan, nominal, status pembayaran, dan referensi transaksi. Di versi ini pembayaran berjalan dalam mode sandbox; data instrumen pembayaran nyata tidak kami simpan.</li>
+      <li><strong>Data teknis</strong> — cookie sesi (HttpOnly, SameSite=Lax), log galat server, dan catatan audit tindakan admin. Kami tidak memakai cookie iklan atau pelacak pihak ketiga.</li>
+    </ul>
+
+    <h2>Tujuan penggunaan</h2>
+    <ul>
+      <li>Menyediakan dan mengamankan akun, undangan, pembayaran, serta fitur RSVP.</li>
+      <li>Mengirim email transaksional: verifikasi email, reset kata sandi, notifikasi undangan aktif, refund, dan pengingat masa aktif.</li>
+      <li>Mencegah penyalahgunaan: pembatasan laju permintaan, moderasi ucapan, dan jejak audit tindakan admin.</li>
+      <li>Memenuhi kewajiban hukum yang berlaku.</li>
+    </ul>
+
+    <h2>Berbagi data</h2>
+    <p>Kami tidak menjual data pribadi. Data dapat dibagikan terbatas kepada penyedia layanan yang diperlukan agar fitur berjalan (mis. penyedia email transaksional dan gateway pembayaran saat diaktifkan), atau kepada pihak berwenang bila diwajibkan hukum. Halaman tamu menampilkan nama dan ucapan yang kamu kirim; ucapan dapat disembunyikan atau dihapus oleh pemilik undangan maupun admin.</p>
+
+    <h2>Penyimpanan &amp; keamanan</h2>
+    <p>Data disimpan di database SQLite server Undara. Kata sandi di-hash dengan scrypt, token reset/verifikasi hanya disimpan sebagai hash SHA-256, dan akses antar pelanggan dibatasi di lapisan server. Kami menyarankan backup berkala, HTTPS, dan rotasi rahasia di lingkungan produksi. Masa simpan data mengikuti kebutuhan operasional dan kewajiban hukum; data dapat dihapus saat undangan atau akun dihapus, kecuali catatan keuangan yang wajib disimpan.</p>
+
+    <h2>Hak kamu</h2>
+    <p>Kamu dapat mengakses dan memperbarui data undangan, mengganti kata sandi, menghapus undangan yang belum dibayar, serta meminta koreksi atau penghapusan data lain melalui kontak di bawah. Tamu yang ingin ucapannya dihapus dapat menghubungi pemilik undangan atau admin.</p>
+
+    <h2>Anak-anak &amp; perubahan kebijakan</h2>
+    <p>Undara ditujukan untuk pengguna berusia 18 tahun ke atas. Kami dapat memperbarui kebijakan ini dan akan menandai tanggal pembaruan di bagian atas halaman.</p>
+
+    <h2>Kontak</h2>
+    <p>Pertanyaan tentang privasi dapat dikirim ke <a href="mailto:halo@undara.id">halo@undara.id</a>. Ganti alamat ini dengan kontak resmi operator sebelum layanan dibuka untuk publik.</p>
+
+    <p style="margin-top: 32px"><a class="tautan-tumbuh" href="/syarat">Baca Syarat Layanan</a> · <a class="tautan-tumbuh" href="/">Kembali ke beranda</a></p>
+  </main>
+</body>
+</html>

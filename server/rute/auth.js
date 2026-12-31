@@ -3,11 +3,26 @@ import { HttpError, asalPublik } from '../http.js';
 import {
   daftar, masuk, buatSesi, hapusSesi, bersihkanSesiKedaluwarsa,
   buatTokenReset, resetSandi, gantiSandi, bersihkanResetKedaluwarsa, UMUR_RESET_DETIK,
+  buatTokenVerifikasi, verifikasiEmail, bersihkanVerifikasiKedaluwarsa, UMUR_VERIFIKASI_EMAIL_DETIK,
 } from '../layanan/auth.js';
 import { kirimEmail } from '../layanan/email.js';
 import { periksaBatas, catatPercobaan, hapusPercobaan } from '../layanan/batas.js';
 import { alamatIp, hashIp, cookieSesi, cookieHapus, sha256Hex } from '../keamanan.js';
 import { email as emailValid } from '../validasi.js';
+
+async function kirimEmailVerifikasi(db, konteks, req, pengguna) {
+  bersihkanVerifikasiKedaluwarsa(db);
+  const token = buatTokenVerifikasi(db, pengguna.id);
+  const asal = asalPublik(req, { aman: konteks.aman, urlPublik: konteks.urlPublik });
+  const tautan = `${asal}/verifikasi-email?token=${encodeURIComponent(token)}`;
+  const jam = Math.round(UMUR_VERIFIKASI_EMAIL_DETIK / 3600);
+  await kirimEmail(konteks, {
+    ke: pengguna.email,
+    subjek: 'Verifikasi email akun Undara',
+    teks: `Halo ${pengguna.nama},\n\nTerima kasih sudah mendaftar di Undara. Konfirmasi alamat email ${pengguna.email} dengan membuka tautan berikut (berlaku ${jam} jam):\n\n${tautan}\n\nBila kamu tidak membuat akun ini, abaikan email ini.\n`,
+  });
+  return { tautan };
+}
 
 export function daftarkanRute(router, { db, konteks }) {
   const aman = konteks.aman;
@@ -23,7 +38,33 @@ export function daftarkanRute(router, { db, konteks }) {
     const pengguna = daftar(db, ctx.body);
     const token = buatSesi(db, pengguna.id);
     res.setHeader('Set-Cookie', cookieSesi(token, { aman }));
-    return [201, { pengguna }];
+    const { tautan } = await kirimEmailVerifikasi(db, konteks, req, pengguna);
+    return [201, { pengguna, ...(konteks.modeDev ? { pratinjau: { tautan } } : {}) }];
+  });
+
+  router.tambah('POST', '/app/api/auth/kirim-verifikasi', async (req, res, ctx) => {
+    if (!ctx.pengguna) throw new HttpError(401, 'Silakan masuk terlebih dahulu.');
+    if (ctx.pengguna.email_terverifikasi) {
+      return [200, { ok: true, sudah: true, pesan: 'Email kamu sudah terverifikasi.' }];
+    }
+    const kunci = `verifikasi:${ctx.pengguna.id}`;
+    periksaBatas(db, kunci, { batas: 5, jendelaDetik: 3600, pesan: 'Terlalu banyak permintaan kirim ulang verifikasi. Coba lagi nanti.' });
+    catatPercobaan(db, kunci, { jendelaDetik: 3600 });
+    const { tautan } = await kirimEmailVerifikasi(db, konteks, req, ctx.pengguna);
+    return [200, {
+      ok: true,
+      pesan: 'Email verifikasi sudah dikirim. Periksa kotak masuk atau folder spam.',
+      ...(konteks.modeDev ? { pratinjau: { tautan } } : {}),
+    }];
+  });
+
+  router.tambah('POST', '/app/api/auth/verifikasi-email', async (req, res, ctx) => {
+    const ip = hashIp(alamatIp(req), konteks.rahasia);
+    const kunci = `verifikasi-ip:${ip}`;
+    periksaBatas(db, kunci, { batas: 30, jendelaDetik: 900, pesan: 'Terlalu banyak percobaan verifikasi. Coba lagi beberapa saat lagi.' });
+    catatPercobaan(db, kunci, { jendelaDetik: 900 });
+    const pengguna = verifikasiEmail(db, ctx.body);
+    return [200, { ok: true, pengguna, pesan: 'Email berhasil diverifikasi.' }];
   });
 
   router.tambah('POST', '/app/api/auth/masuk', async (req, res, ctx) => {

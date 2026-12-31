@@ -233,22 +233,65 @@ Status: ☐ belum · ◐ dikerjakan · ☑ selesai. Perbarui tanda saat langkah 
   bukan pengganti uji manual pembaca layar; riwayat ganti templat hanya terlihat oleh admin (tidak
   ditampilkan ke pelanggan).
 
+## Iterasi kesiapan produksi & operasional (batch 5)
+- Permintaan: "yaa gass" (batch 5 rekomendasi: audit log admin, verifikasi email + notifikasi refund
+  & pengingat kedaluwarsa, halaman kebijakan privasi & syarat layanan, healthcheck/pemantauan +
+  panduan cron, serta keputusan folder lama & akun demo).
+- DB: `007_audit_admin.sql` (tabel `audit_admin`: admin, aksi, target, detail JSON, waktu),
+  `008_verifikasi_email.sql` (`pengguna.email_terverifikasi_pada` + tabel `verifikasi_email` token
+  hash SHA-256 berlaku 24 jam sekali pakai), `009_pengingat_kedaluwarsa.sql`
+  (`undangan.pengingat_kedaluwarsa_pada` & `pengingat_kedaluwarsa_untuk`). Semua punya `.down.sql`.
+- Server: `server/layanan/audit.js` (`catatAudit`, `daftarAudit` dengan paginasi/pencarian);
+  `server/rute/admin.js` mencatat audit untuk tambah/ubah templat & paket, refund, tandai
+  kedaluwarsa, sembunyikan/tampilkan/hapus RSVP, ganti templat undangan, tambah admin, plus
+  `GET /app/api/admin/audit`; `server/layanan/auth.js` + `server/rute/auth.js` menambah verifikasi
+  email (kirim saat daftar, `POST /app/api/auth/kirim-verifikasi`, `POST /app/api/auth/verifikasi-email`,
+  respons pengguna `email_terverifikasi`); `server/layanan/notifikasi.js` menambah
+  `kirimNotifikasiRefund` (dipanggil setelah refund admin) dan `kirimPengingatKedaluwarsa`;
+  `server/rute/publik.js` memperluas `/app/api/kesehatan` (cek basis data & folder).
+- Skrip: `skrip/pengingat-kedaluwarsa.mjs` (`npm run pengingat:kedaluwarsa`, opsi `--hari`, `--kering`,
+  `--json`), `skrip/cek-kesehatan.mjs` (`npm run kesehatan -- <url>`, `--json`, `--timeout`).
+- Frontend: dashboard menampilkan banner `#verifikasi-email` + tombol kirim ulang + tautan pratinjau
+  mode dev; halaman `/verifikasi-email` (`verifikasi-email.html`, `src/platform/verifikasi.js`);
+  halaman `/privasi` & `/syarat` (`privasi.html`, `syarat.html`, CSS `.halaman-dokumen`) dengan tautan
+  di kaki situs (`tata.js`) dan halaman auth; tab **Audit** di admin (`tabAudit`, `#cari-audit`,
+  ringkasan aksi Indonesia, pager).
+- Tes & CI: `tests/batch5.test.js` (7 kasus: audit semua aksi + paginasi/pencarian/isolasi/refund
+  ganda, verifikasi email token hash/sekali pakai/kirim ulang/rate limit/mode dev, pengingat
+  kedaluwarsa sekali per masa aktif/mode kering/kirim ulang setelah masa aktif berubah, healthcheck)
+  → total **137 tes / 24 suite**. `tests/statis.test.js` memeriksa halaman legal & verifikasi.
+  `skrip/uji-browser.mjs` **102/102** (+ tautan privasi/syarat, banner & verifikasi email, halaman
+  legal/verifikasi di 375 px, tab Audit); `skrip/uji-browser-admin.mjs` **20/20** (+ audit admin);
+  `skrip/uji-aksesibilitas.mjs` **28/28** (17 audit axe + perangkap fokus 3 dialog + persiapan).
+- Dokumen & operasional: `docs/DEPLOY.md` memuat daftar email terbaru, cron backup/pengingat/pembersih,
+  pemantauan `npm run kesehatan`, checklist go-live 137 tes & migrasi 005–009; `docs/DATABASE.md`
+  mencatat tabel/kolom baru.
+- Belum dieksekusi (butuh persetujuan eksplisit): penghapusan folder lama (`undangan/`, `arsip/`,
+  `pelanggan/`, `rina-dimas/` tetap dipertahankan) dan penghapusan akun demo di `data/undara.db` asli
+  (skrip `npm run demo:hapus -- --ya` tetap tersedia untuk dijalankan operator sebelum produksi).
+- Batasan: verifikasi email lunak (tidak memblokir checkout/pembayaran); pengingat kedaluwarsa butuh
+  cron operator; halaman legal masih rancangan; audit belum punya retensi/ekspor khusus (tersimpan di
+  SQLite & ikut backup); notifikasi email bergantung penyedia/outbox.
+
 ## Catatan verifikasi akhir
-- `npm test`: 129 lulus, 0 gagal, 21 suite (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS,
+- `npm test`: 137 lulus, 0 gagal, 24 suite (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS,
   unggahan foto + metadata/yatim, ekspor CSV & pencarian/paginasi, akun/reset/ganti sandi/hapus
-  undangan, email HTTP/notifikasi/backup/hapus demo, moderasi ucapan & ganti templat + riwayat,
-  statis, E2E + Open Graph + gambar bawaan, kontras UI + semua berkas tema, kode).
-- `node skrip/uji-browser.mjs`: 93/93 lulus; `node skrip/uji-browser-admin.mjs`: 19/19 lulus;
-  `node skrip/uji-aksesibilitas.mjs`: 24/24 lulus (termasuk: 6 templat + 3 gaya di beranda, ganti
-  tema/gaya & sembunyikan/pindah bagian di editor langsung terlihat di pratinjau, halaman tamu memakai
-  tema/gaya/urutan pilihan pelanggan, paginasi ucapan & tombol Tampilkan lebih banyak, moderasi ucapan
-  pemilik & admin, ganti templat oleh admin + riwayat perubahan, lencana hero mengikuti suasana,
-  panggung demo mengganti tema & gaya, unggah foto galeri, Open Graph, tautan bagikan tamu, Unduh CSV
-  RSVP, cari/pager/saringan admin, ganti sandi, lupa/reset sandi, hapus undangan draf, axe WCAG 2.1
-  A/AA + perangkap fokus dialog).
+  undangan, email HTTP/notifikasi/backup/hapus demo, moderasi ucapan & ganti templat + riwayat, audit
+  admin/verifikasi email/refund/pengingat/healthcheck, statis + halaman legal, E2E + Open Graph +
+  gambar bawaan, kontras UI + semua berkas tema, kode).
+- `node skrip/uji-browser.mjs`: 102/102 lulus; `node skrip/uji-browser-admin.mjs`: 20/20 lulus;
+  `node skrip/uji-aksesibilitas.mjs`: 28/28 lulus (termasuk: 6 templat + 3 gaya di beranda, tautan
+  kebijakan privasi & syarat, banner & halaman verifikasi email, ganti tema/gaya & sembunyikan/pindah
+  bagian di editor langsung terlihat di pratinjau, halaman tamu memakai tema/gaya/urutan pilihan
+  pelanggan, paginasi ucapan & tombol Tampilkan lebih banyak, moderasi ucapan pemilik & admin, ganti
+  templat oleh admin + riwayat perubahan, tab Audit admin, lencana hero mengikuti suasana, panggung
+  demo mengganti tema & gaya, unggah foto galeri, Open Graph, tautan bagikan tamu, Unduh CSV RSVP,
+  cari/pager/saringan admin, ganti sandi, lupa/reset sandi, hapus undangan draf, axe WCAG 2.1 A/AA
+  pada 17 halaman/dialog termasuk halaman legal & verifikasi + perangkap fokus dialog).
 - Uji manual skrip CLI: `npm run backup` (snapshot + unggahan), `npm run bersih:unggahan -- --kering
   --umur 0`, `npm run demo:hapus` (tanpa `--ya` keluar 1; dengan `--ya` berjalan) pada database
-  sementara.
+  sementara; `node skrip/cek-kesehatan.mjs` sehat (0) & gagal (1); `node skrip/pengingat-kedaluwarsa.mjs
+  --kering` menemukan undangan dalam jendela yang diminta dan tidak menandai/mengirim.
 - Tangkapan layar 1440 px & 375 px diperiksa untuk hero baru, kartu templat ringkas, langkah kerja,
   paket harga, panggung demo tema/gaya, FAQ, ajakan, editor (bagian Tampilan), galeri, dan undangan
   tamu dengan tiga kombinasi tema/gaya. Tanpa scroll horizontal di 1440/1280/375 px; reduced-motion

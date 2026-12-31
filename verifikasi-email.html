@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f4ecdc">
+  <title>Verifikasi email — Undara</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;0,6..96,600;1,6..96,400;1,6..96,500&family=Jost:wght@300;400;500&display=swap">
+  <link rel="stylesheet" href="/src/platform/ui.css">
+</head>
+<body>
+  <a class="lewati" href="#halaman">Lewati ke isi</a>
+  <header class="kepala">
+    <div class="wadah kepala-dalam">
+      <a class="merek" href="/" aria-label="Undara — beranda"><span class="merek-tanda" aria-hidden="true"></span><span>Undara</span></a>
+      <nav class="nav-utama" aria-label="Navigasi utama">
+        <a href="/galeri">Templat</a>
+        <a href="/#harga">Harga</a>
+      </nav>
+    </div>
+  </header>
+  <main id="halaman" class="halaman-auth">
+    <section class="auth-sisi tinta" aria-labelledby="judul-auth">
+      <div>
+        <p class="etiket">Undara</p>
+        <h1 id="judul-auth">Satu langkah kecil untuk memastikan emailmu.</h1>
+        <p style="max-width: 36ch; margin-top: 24px">Verifikasi email membantumu menerima notifikasi penting tentang undangan, pembayaran, dan reset kata sandi.</p>
+      </div>
+      <p class="tutup-sisi" style="margin:0">Undangan pernikahan digital · dibuat untuk hari yang berarti · <a href="/privasi">Privasi</a> · <a href="/syarat">Syarat</a></p>
+    </section>
+    <section class="auth-isi">
+      <div class="auth-kotak" id="kotak-verifikasi"></div>
+    </section>
+  </main>
+  <script type="module" src="/src/platform/verifikasi.js"></script>
+</body>
+</html>

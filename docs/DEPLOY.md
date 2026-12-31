@@ -84,10 +84,16 @@ disarankan agar cookie bertanda `Secure`. Cek kesehatan: `GET /app/api/kesehatan
   mengirim lewat API HTTP kompatibel Resend (`POST /emails` dengan `Authorization: Bearer <kunci>`,
   badan `{ from, to, subject, text }`). Bawaan URL `https://api.resend.com/emails`, pengirim
   `Undara <no-reply@undara.id>` — sesuaikan dengan domain yang sudah diverifikasi di penyedia.
-- Email yang dikirim saat ini: tautan reset kata sandi dan pemberitahuan undangan aktif setelah
-  pembayaran berhasil. Kegagalan penyedia dicatat ke log dan tidak menggagalkan alur pengguna.
-- Uji dulu pengiriman nyata sebelum publik (isi `UNDARA_EMAIL_API_KEY`, lalu coba **Lupa kata sandi**
-  dengan email sendiri).
+- Email yang dikirim saat ini: verifikasi email pelanggan, tautan reset kata sandi, pemberitahuan
+  undangan aktif setelah pembayaran berhasil, notifikasi refund setelah admin memproses refund, dan
+  pengingat masa aktif lewat `npm run pengingat:kedaluwarsa`. Kegagalan penyedia dicatat ke log dan
+  tidak menggagalkan alur pengguna.
+- Uji dulu pengiriman nyata sebelum publik (isi `UNDARA_EMAIL_API_KEY`, lalu coba **Lupa kata sandi**,
+  verifikasi email akun baru, dan refund di pesanan uji dengan email sendiri).
+- `npm run pengingat:kedaluwarsa` butuh `UNDARA_URL_PUBLIK` agar tautan dashboard di email benar.
+  Opsi `--hari N` (bawaan 3), `--kering` untuk melihat daftar tanpa mengirim, `--json` untuk keluaran
+  mesin. Pengingat dicatat per masa aktif sehingga tidak dobel; bila masa aktif diperpanjang, pengingat
+  dapat dikirim lagi untuk masa aktif baru.
 
 ## 4. Backup & restore
 
@@ -119,16 +125,45 @@ Restore:
 ```bash
 npm run bersih:unggahan -- --kering   # lihat calon berkas yatim (tanpa menghapus)
 npm run bersih:unggahan               # hapus berkas yatim > 24 jam (opsional --umur N)
+npm run pengingat:kedaluwarsa -- --kering  # lihat undangan yang akan diingatkan
+npm run pengingat:kedaluwarsa         # kirim pengingat undangan berakhir <= 3 hari (opsional --hari N)
 npm run migrasi:status
+npm run kesehatan -- https://undara.example.id  # cek healthcheck untuk pemantauan/cron
 ```
 
 - `bersih:unggahan` menghapus foto `/unggahan/<nama>` yang tidak lagi dirujuk galeri undangan mana pun
   dan umurnya lebih dari 24 jam (berkas baru dipertahankan agar unggahan editor tidak terhapus).
   Jalankan berkala lewat cron (mis. mingguan) setelah menghapus undangan/mengganti foto.
+- `pengingat:kedaluwarsa` disarankan berjalan harian (mis. pukul 07.00). Email gagal tidak ditandai
+  sehingga dicoba lagi pada jalan berikutnya; periksa log server bila penyedia email bermasalah.
 - Folder `outbox` hanya dipakai saat tidak ada API email; bila pernah dipakai, berkas bisa berisi
-  tautan reset — hapus berkas lama secara berkala dan jangan dicadangkan ke publik.
+  tautan reset/verifikasi — hapus berkas lama secara berkala dan jangan dicadangkan ke publik.
 - Log server saat ini ke stdout/journal (`console.error` untuk galat tak terduga & email gagal);
   pantau lewat `journalctl -u undara -f` atau kumpulan log host.
+
+Contoh cron (sesuaikan path & env):
+
+```cron
+# Backup harian 02.00
+0 2 * * * cd /opt/undara && UNDARA_DB=/var/lib/undara/undara.db UNDARA_UNGGAHAN=/var/lib/undara/unggahan UNDARA_BACKUP=/var/lib/undara/backup /usr/bin/npm run backup >> /var/log/undara-backup.log 2>&1
+# Pengingat kedaluwarsa harian 07.00 (env email & UNDARA_URL_PUBLIK dari /etc/undara.env)
+0 7 * * * cd /opt/undara && set -a && . /etc/undara.env && set +a && /usr/bin/npm run pengingat:kedaluwarsa >> /var/log/undara-pengingat.log 2>&1
+# Pembersih unggahan yatim mingguan Minggu 03.00
+0 3 * * 0 cd /opt/undara && UNDARA_DB=/var/lib/undara/undara.db UNDARA_UNGGAHAN=/var/lib/undara/unggahan /usr/bin/npm run bersih:unggahan >> /var/log/undara-bersih.log 2>&1
+```
+
+**Pemantauan & healthcheck** — `GET /app/api/kesehatan` memeriksa koneksi SQLite dan melaporkan
+`{ ok, waktu, basis_data, folder_unggahan, folder_outbox }`. Skrip `npm run kesehatan -- <url>`
+mengembalikan kode keluar 0 bila sehat dan 1 bila gagal (cocok untuk cron, systemd timer, atau
+pemeriksaan uptime eksternal). Contoh pemeriksaan tiap 5 menit via cron dengan log/alert sederhana:
+
+```cron
+*/5 * * * * cd /opt/undara && /usr/bin/node skrip/cek-kesehatan.mjs https://undara.example.id --timeout 5000 >> /var/log/undara-kesehatan.log 2>&1 || echo "Undara tidak sehat" | logger -t undara
+```
+
+Untuk pemantauan terpusat, arahkan layanan uptime/APM ke `/app/api/kesehatan` (harapkan HTTP 200 dan
+`"ok":true`) serta kirim log stdout/journal ke agregator log. Jangan memantau endpoint ini dari
+jaringan yang tidak tepercaya tanpa HTTPS.
 
 ## 6. Keamanan sebelum publik
 
@@ -138,19 +173,25 @@ npm run migrasi:status
 - Ganti kata sandi admin (panel **Keamanan akun** di tab Ringkasan admin) bila pernah memakai sandi
   contoh.
 - Pastikan HTTPS aktif, `UNDARA_AMAN=1`, rahasia acak, dan cookie `Secure`.
-- Undangan berbayar tidak bisa dihapus pelanggan; refund dilakukan admin lewat tab Pesanan.
+- Undangan berbayar tidak bisa dihapus pelanggan; refund dilakukan admin lewat tab Pesanan dan
+  tercatat di tab Audit.
+- Tinjau halaman `/privasi` dan `/syarat`, ganti alamat kontak contoh (`halo@undara.id`), dan
+  sesuaikan isinya dengan operator serta penasihat hukum sebelum publik.
+- Verifikasi email bersifat lunak (tidak memblokir transaksi). Bila ingin mewajibkan sebelum checkout,
+  tambahkan penegakan di rute checkout dan uji ulang alur pelanggan.
 - Sebelum menerima uang nyata: pasang adapter gateway pembayaran (masih sandbox) dan uji webhook
   publik HTTPS + rekonsiliasi.
 
 ## Checklist go-live
 
-- [ ] `npm ci && npm run build` sukses; `npm test` hijau (129 tes).
-- [ ] CI hijau: build, 129 tes, uji browser Playwright, dan audit aksesibilitas axe (`uji-aksesibilitas.mjs`).
-- [ ] Migrasi `005_moderasi_ucapan.sql` dan `006_riwayat_templat.sql` diterapkan otomatis saat server mulai (cek `npm run migrasi:status`).
+- [ ] `npm ci && npm run build` sukses; `npm test` hijau (137 tes).
+- [ ] CI hijau: build, 137 tes, uji browser Playwright, dan audit aksesibilitas axe (`uji-aksesibilitas.mjs`).
+- [ ] Migrasi `005_moderasi_ucapan.sql` s.d. `009_pengingat_kedaluwarsa.sql` diterapkan otomatis saat server mulai (cek `npm run migrasi:status`).
 - [ ] Variabel produksi terisi (DB, unggahan, outbox, backup, `UNDARA_AMAN=1`, `UNDARA_URL_PUBLIK`, rahasia acak).
 - [ ] `UNDARA_MODE_DEV` kosong.
 - [ ] HTTPS + reverse proxy aktif; `/app/api/kesehatan` 200; unggahan 5 MB berhasil.
-- [ ] Email API nyata diuji (reset sandi & notifikasi pembayaran).
+- [ ] Email API nyata diuji (verifikasi email, reset sandi, notifikasi pembayaran, refund, pengingat).
+- [ ] Cron backup, pengingat kedaluwarsa, pembersih unggahan, dan pemeriksaan kesehatan terpasang.
 - [ ] `npm run backup` berhasil dan pernah diuji restore.
 - [ ] `npm run demo:hapus -- --ya` sudah dijalankan; akun demo tidak ada.
-- [ ] Halaman kebijakan privasi & syarat layanan tersedia (belum disediakan aplikasi).
+- [ ] Halaman `/privasi` dan `/syarat` sudah ditinjau, kontak resmi diisi, dan tautannya tampil di kaki situs.

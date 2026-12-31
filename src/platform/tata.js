@@ -74,7 +74,9 @@ export function pasangKaki() {
           h('a', { class: 'tautan-tumbuh', href: '/#harga' }, 'Paket & harga'),
           h('a', { class: 'tautan-tumbuh', href: '/#cara-kerja' }, 'Cara kerja'),
           h('a', { class: 'tautan-tumbuh', href: '/masuk' }, 'Masuk'),
-          h('a', { class: 'tautan-tumbuh', href: '/masuk?mode=daftar' }, 'Daftar')
+          h('a', { class: 'tautan-tumbuh', href: '/masuk?mode=daftar' }, 'Daftar'),
+          h('a', { class: 'tautan-tumbuh', href: '/privasi' }, 'Kebijakan privasi'),
+          h('a', { class: 'tautan-tumbuh', href: '/syarat' }, 'Syarat layanan')
         )
       ),
       h('div', { class: 'kaki-bawah' },

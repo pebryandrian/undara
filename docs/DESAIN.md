@@ -167,9 +167,10 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
   foto galeri pertama. `og:url`/tautan email mengikuti `UNDARA_URL_PUBLIK` bila diisi.
 - **Email** — isi email berupa teks biasa (tanpa HTML) agar ringan dan terbaca semua klien; adapter
   HTTP kompatibel Resend dikonfigurasi lewat env, outbox `.txt` hanya untuk pengembangan.
-- **Skrip CLI** — keluaran `npm run backup`, `npm run bersih:unggahan`, dan `npm run demo:hapus`
-  berupa teks polos di terminal (tidak ada halaman UI baru). Metadata foto dibuang di server sebelum
-  disimpan; tidak ada perubahan tampilan editor/undangan.
+- **Skrip CLI** — keluaran `npm run backup`, `npm run bersih:unggahan`, `npm run pengingat:kedaluwarsa`,
+  `npm run kesehatan`, dan `npm run demo:hapus` berupa teks polos di terminal (opsi `--json` untuk
+  pengingat/kesehatan). Metadata foto dibuang di server sebelum disimpan; tidak ada perubahan tampilan
+  editor/undangan.
 
 ## Moderasi ucapan, paginasi & ganti templat (batch 4)
 
@@ -193,6 +194,26 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
   dalam `.dialog-kotak`, Escape/klik latar menutup, dan fokus kembali ke tombol pemicu.
 - Tidak ada animasi baru; warna/lencana memakai token yang sudah ada.
 
+## Akun, verifikasi email & audit (batch 5)
+
+- **Dashboard pelanggan — banner verifikasi email**: selama email belum terverifikasi, di bawah
+  kepala dashboard tampil panel `#verifikasi-email` (`.panel`, `aria-labelledby`) berisi penjelasan
+  singkat + tombol `.tombol-garis.tombol-kecil` **Kirim ulang email verifikasi** (`#kirim-verifikasi`).
+  Status pengiriman muncul di `#info-verifikasi` (`role="status"`); di mode pengembangan tautan
+  verifikasi tampil di `#pratinjau-verifikasi` (`#tautan-verifikasi-dev`). Setelah terverifikasi
+  banner tidak dirender lagi.
+- **Halaman `/verifikasi-email`** — memakai kerangka auth dua kolom yang sama dengan `/reset-sandi`:
+  panel tinta di kiri, `#kotak-verifikasi` di kanan; status memuat, sukses (`#ke-dashboard`), dan
+  tautan tidak berlaku (`#ke-dashboard-lagi`). Token dibaca dari `?token=`.
+- **Halaman legal `/privasi` & `/syarat`** — halaman dokumen statis `.halaman-dokumen` (maks 840 px,
+  judul display, subjudul, paragraf/daftar `--teks-redup` yang nyaman dibaca, tautan aksen), dengan
+  kepala situs statis dan tautan silang. Kaki situs (`kaki-nav`) dan halaman masuk/reset/verifikasi
+  menautkan kedua halaman.
+- **Admin — tab Audit**: tabel `.tabel` berisi Waktu, Admin, Aksi, Target, Detail; pencarian
+  `#cari-audit` dan pager `.pager` seperti tab lain. Aksi ditampilkan dengan label Indonesia
+  (`LABEL_AUDIT`), detail diringkas sesuai jenis aksi; keadaan kosong memakai `keadaanKosong`.
+- Tidak ada animasi baru; halaman legal dan banner memakai token tipografi/warna yang sudah ada.
+
 ## Gerak (semua hormat `prefers-reduced-motion`)
 - `src/platform/gerak.js`: gulir muncul (`data-reveal` = naik / `kiri` / `kanan` / `skala`),
   kepala situs `.tergulir`, paralaks ringan (`data-paralaks`), magnetik, tilt, angka naik
@@ -211,11 +232,12 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
 - Diuji tanpa scroll horizontal di 375, 390, 768, 1280, 1440 px (beranda, galeri, masuk,
   dashboard, editor, undangan tamu).
 - **Audit otomatis** — `node skrip/uji-aksesibilitas.mjs` menjalankan `axe-core` (tag `wcag2a`,
-  `wcag2aa`, `wcag21a`, `wcag21aa`) pada beranda, galeri, masuk, lupa kata sandi, halaman tamu
-  (sampul tertutup & terbuka), dashboard (termasuk panel RSVP), editor, admin, serta dialog RSVP dan
-  ganti templat admin. Skrip yang sama menguji perangkap fokus dialog (fokus awal di dalam, Tab &
-  Shift+Tab berputar, 12x Tab tidak keluar, Escape mengembalikan fokus ke tombol pemicu) pada dialog
-  hapus undangan dashboard, dialog RSVP admin, dan dialog ganti templat admin. Audit ini ikut
+  `wcag2aa`, `wcag21a`, `wcag21aa`) pada beranda, galeri, masuk, lupa kata sandi, verifikasi email,
+  kebijakan privasi, syarat layanan, halaman tamu (sampul tertutup & terbuka), dashboard (termasuk
+  banner verifikasi & panel RSVP), editor, admin (ringkasan, tab undangan, tab audit), serta dialog
+  RSVP dan ganti templat admin. Skrip yang sama menguji perangkap fokus dialog (fokus awal di dalam,
+  Tab & Shift+Tab berputar, 12x Tab tidak keluar, Escape mengembalikan fokus ke tombol pemicu) pada
+  dialog hapus undangan dashboard, dialog RSVP admin, dan dialog ganti templat admin. Audit ini ikut
   berjalan di CI bersama uji browser Playwright.
 
 ## Aturan copy

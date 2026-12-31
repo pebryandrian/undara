@@ -514,6 +514,16 @@ table.tabel .sel-aksi { display: inline-flex; gap: var(--s-2); flex-wrap: wrap; 
   .auth-isi { padding: var(--s-6) var(--s-5) var(--s-8); align-items: flex-start; }
 }
 
+/* ---------- Halaman dokumen (kebijakan privasi, syarat layanan) ---------- */
+.halaman-dokumen { max-width: 840px; margin: 0 auto; padding: clamp(48px, 8vw, 96px) var(--s-5) 72px; }
+.halaman-dokumen h1 { font-size: clamp(2.3rem, 5vw, 3.4rem); margin-bottom: 4px; }
+.halaman-dokumen h2 { margin-top: 36px; font-size: 1.5rem; }
+.halaman-dokumen p, .halaman-dokumen li { color: var(--teks-redup); line-height: 1.75; max-width: 72ch; }
+.halaman-dokumen ul { padding-left: 1.25em; margin: 12px 0 0; }
+.halaman-dokumen li { margin-bottom: 8px; }
+.halaman-dokumen a:not(.tombol) { color: var(--aksen); }
+.halaman-dokumen a:not(.tombol):hover { color: var(--aksen-gelap); }
+
 /* ---------- Kurangi gerakan ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

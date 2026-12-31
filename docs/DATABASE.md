@@ -4,7 +4,7 @@ Mesin: SQLite (`node:sqlite`, bawaan Node 22.5+), berkas `data/undara.db` (diaba
 Migrasi: berkas `server/migrasi/NNN_nama.sql`, dijalankan berurutan dan dicatat di tabel
 `migrasi`. Setiap migrasi punya pasangan `NNN_nama.down.sql` untuk rollback manual. Daftar saat ini:
 `001_awal`, `002_publik`, `003_tampilan`, `004_reset_sandi`, `005_moderasi_ucapan`,
-`006_riwayat_templat`.
+`006_riwayat_templat`, `007_audit_admin`, `008_verifikasi_email`, `009_pengingat_kedaluwarsa`.
 
 ## Konvensi
 - **Uang**: integer rupiah (tanpa sen, tanpa float). `999999` = Rp999.999.
@@ -39,6 +39,7 @@ pengguna *───* paket (lewat pesanan)
 | email | TEXT | NOT NULL, UNIQUE (disimpan huruf kecil) |
 | telepon | TEXT | NULL |
 | sandi_hash | TEXT | NOT NULL (scrypt + salt, format `scrypt$N$r$p$salt$hash`) |
+| email_terverifikasi_pada | TEXT | NULL — waktu email diverifikasi (migrasi `008_verifikasi_email.sql`; NULL = belum) |
 | dibuat_pada | TEXT | NOT NULL |
 
 ### `sesi`
@@ -111,6 +112,8 @@ paket tidak mengubah pesanan lama.
 | data | TEXT | NOT NULL — JSON data acara (lihat di bawah), CHECK `json_valid(data)` |
 | judul | TEXT | NOT NULL — judul tampil, dari `data.judul` atau nama panggilan |
 | aktif_sampai | TEXT | NULL |
+| pengingat_kedaluwarsa_pada | TEXT | NULL — waktu pengingat kedaluwarsa terakhir terkirim (migrasi 009) |
+| pengingat_kedaluwarsa_untuk | TEXT | NULL — nilai `aktif_sampai` yang diingatkan; pengingat dikirim lagi bila nilainya berubah |
 | dibuat_pada | TEXT | NOT NULL |
 | diubah_pada | TEXT | NOT NULL |
 
@@ -214,6 +217,34 @@ Dicatat oleh admin saat mengganti templat undangan (migrasi `006_riwayat_templat
 
 Indeks: `riwayat_templat(undangan_id, dibuat_pada)`. Riwayat ikut terhapus bila undangan dihapus;
 mengganti ke templat yang sama tidak menambah baris.
+
+### `verifikasi_email`
+Token verifikasi email pelanggan (migrasi `008_verifikasi_email.sql`); token asli hanya dikirim ke
+email, database menyimpan hash SHA-256.
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK (hash SHA-256 token) |
+| pengguna_id | TEXT | NOT NULL, FK `pengguna(id)` ON DELETE CASCADE |
+| kedaluwarsa_pada | TEXT | NOT NULL (24 jam) |
+| dipakai_pada | TEXT | NULL — diisi saat token ditukar; sekali pakai |
+| dibuat_pada | TEXT | NOT NULL |
+
+Token lama milik pengguna yang sama dihapus saat token baru dibuat (`kirim-verifikasi`).
+
+### `audit_admin`
+Jejak audit tindakan admin (migrasi `007_audit_admin.sql`).
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| admin_id | TEXT | NULL, FK `pengguna(id)` ON DELETE SET NULL |
+| aksi | TEXT | NOT NULL — mis. `templat.buat`, `paket.ubah`, `pesanan.refund`, `rsvp.sembunyikan`, `undangan.ganti_templat`, `admin.buat` |
+| target_jenis | TEXT | NULL — `templat`, `paket`, `pesanan`, `rsvp`, `undangan`, `pengguna` |
+| target_id | TEXT | NULL |
+| detail | TEXT | NULL — JSON ringkasan (disimpan sebagai teks, di-parse saat dibaca) |
+| dibuat_pada | TEXT | NOT NULL |
+
+Indeks: `audit_admin(dibuat_pada)`, `audit_admin(admin_id)`. Audit tidak dihapus saat admin dihapus;
+`admin_id` menjadi NULL dan nama admin lama tidak lagi terhubung.
 
 ### `percobaan` (rate limit)
 | Kolom | Tipe | Aturan |

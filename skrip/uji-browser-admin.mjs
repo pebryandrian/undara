@@ -179,10 +179,14 @@ try {
     await p.keyboard.press('Escape');
     await p.waitForSelector('.dialog-cadangan', { state: 'detached' });
   }
-  await p.screenshot({ path: path.join(OUT, 'admin-pesanan.png') });
-  await p.locator('#tab-templat').click();
-  await p.waitForTimeout(600);
-  await p.screenshot({ path: path.join(OUT, 'admin-templat.png') });
+
+  // Audit admin: semua tindakan di atas tercatat dan bisa dicari
+  await p.locator('#tab-audit').click();
+  await p.waitForSelector('#admin-isi table', { timeout: 10000 }).catch(() => {});
+  const isiAudit = await p.locator('#admin-isi').innerText().catch(() => '');
+  cek('tab Audit admin menampilkan jejak tindakan admin',
+    /Audit admin/.test(isiAudit) && /Ganti templat undangan/.test(isiAudit) && /Refund pesanan/.test(isiAudit) && /Sembunyikan ucapan/.test(isiAudit),
+    isiAudit.slice(0, 100).replace(/\s+/g, ' '));
   cek('tanpa galat konsol di admin', galat.length === 0, galat.slice(0, 3).join(' | '));
 } catch (e) {
   cek('uji admin berhenti', false, e.message);

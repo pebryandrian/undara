@@ -6,16 +6,18 @@ langsung, mengatur sendiri tema warna, gaya sampul, serta urutan/bagian undangan
 **Tampilan** (seperti CMS), memilih paket, membayar, lalu membagikan satu tautan `/u/<slug>` kepada
 tamu. Tamu membuka undangan dan mengirim RSVP tanpa akun. Admin mengelola templat (termasuk tema &
 gaya bawaan), paket, pesanan, refund, mencari/menyaring daftar pesanan & undangan, mengganti templat
-undangan (termasuk yang sudah aktif), memoderasi ucapan tamu (sembunyikan/hapus), serta melihat dan
-mengunduh rekap RSVP (CSV).
+undangan (termasuk yang sudah aktif), memoderasi ucapan tamu (sembunyikan/hapus), menelusuri jejak
+audit tindakan admin, serta melihat dan mengunduh rekap RSVP (CSV).
 
 Versi ini: **6 templat, 6 tema, 3 gaya sampul** (`kawung`, `polos`, `bingkai`), 2 paket, pembayaran
 **simulasi sandbox**, unggah foto galeri (JPG/PNG/WebP, maks 5 MB, metadata dibuang) atau tempel
 tautan `https://`, pratinjau tautan WhatsApp (Open Graph + gambar bawaan `og-undara.jpg`), generator
 tautan tamu `?to=Nama`, ekspor CSV RSVP, pencarian & paginasi admin, lupa/ganti kata sandi + hapus
-undangan, email transaksional (API HTTP / outbox) + notifikasi undangan aktif, moderasi & paginasi
-ucapan tamu, ganti templat undangan oleh admin, audit aksesibilitas (axe + perangkap fokus), backup
-database + unggahan, serta CI GitHub Actions (termasuk Playwright).
+undangan, verifikasi email pelanggan, email transaksional (API HTTP / outbox) + notifikasi undangan
+aktif/refund + pengingat kedaluwarsa, moderasi & paginasi ucapan tamu, ganti templat undangan oleh
+admin, audit log admin, halaman kebijakan privasi & syarat layanan, healthcheck pemantauan, audit
+aksesibilitas (axe + perangkap fokus), backup database + unggahan, serta CI GitHub Actions (termasuk
+Playwright).
 
 - Arah produk & batasan v1: [`docs/ARAH.md`](docs/ARAH.md)
 - Desain visual: [`docs/DESAIN.md`](docs/DESAIN.md)
@@ -88,6 +90,7 @@ dipakai di lingkungan publik, atau hapus seluruh akun demo sebelum produksi deng
 | `UNDARA_BACKUP_SIMPAN` | Jumlah backup terbaru yang disimpan (rotasi) | `7` |
 | `UNDARA_MODE_DEV` | `1` = mode pengembangan: respons lupa sandi menyertakan tautan reset (jangan dipakai di produksi) | kosong (`npm run dev` menyetel `1`) |
 | `UNDARA_URL_PUBLIK` | Alamat asal publik untuk tautan email & Open Graph (mis. `https://undara.id`); bila kosong dari header `Host` | kosong |
+| `UNDARA_URL` | Alamat server untuk skrip pemantauan/uji browser (`npm run kesehatan`, `skrip/uji-*.mjs`) | kosong (skrip punya bawaan sendiri) |
 
 Jangan menaruh nilai rahasia di berkas yang ikut ter-commit. `.env` dan `data/` sudah masuk
 `.gitignore`.
@@ -123,12 +126,15 @@ berfungsi lewat server Node (`npm start`); di Vite buka `/u.html?pratinjau=1` un
 | `/galeri` | Galeri templat dengan saringan suasana dan pratinjau hidup di bingkai ponsel |
 | `/masuk` | Masuk & daftar akun (`?mode=daftar`), lupa kata sandi (`?mode=lupa`), info setelah reset (`?reset=1`) |
 | `/reset-sandi?token=<token>` | Halaman membuat kata sandi baru dari tautan reset yang dikirim ke email |
+| `/verifikasi-email?token=<token>` | Halaman verifikasi email dari tautan yang dikirim saat daftar/kirim ulang |
+| `/privasi` | Halaman kebijakan privasi (rancangan operasional; tinjau sebelum produksi) |
+| `/syarat` | Halaman syarat layanan (rancangan operasional; tinjau sebelum produksi) |
 | `/editor?templat=<kode>` | Membuat undangan draf dari templat lalu membuka editor |
 | `/editor?undangan=<id>` | Editor data acara + bagian Tampilan (tema, gaya, urutan/bagian) + pratinjau langsung; simpan otomatis |
 | `/checkout?undangan=<id>` | Pilih paket, ringkasan pesanan |
 | `/bayar?pesanan=<id>` | Tagihan & simulasi pembayaran sandbox (berhasil/gagal/kedaluwarsa), tautan aktif |
-| `/dashboard` | Undangan milik pengguna, status pesanan, hapus undangan yang belum dibayar, `?undangan=<id>` membuka rekap RSVP + moderasi ucapan (Sembunyikan/Tampilkan, Hapus) + **Unduh CSV**, panel **Keamanan akun** (ganti kata sandi) |
-| `/admin` | Ringkasan + panel **Keamanan akun**, templat, paket & harga, pesanan & pembayaran (cari, saring status, paginasi, refund), undangan & RSVP (cari, paginasi, ganti templat undangan, moderasi ucapan, unduh CSV) |
+| `/dashboard` | Undangan milik pengguna, banner verifikasi email (kirim ulang), status pesanan, hapus undangan yang belum dibayar, `?undangan=<id>` membuka rekap RSVP + moderasi ucapan (Sembunyikan/Tampilkan, Hapus) + **Unduh CSV**, panel **Keamanan akun** (ganti kata sandi) |
+| `/admin` | Ringkasan + panel **Keamanan akun**, templat, paket & harga, pesanan & pembayaran (cari, saring status, paginasi, refund), undangan & RSVP (cari, paginasi, ganti templat undangan, moderasi ucapan, unduh CSV), **Audit** (jejak tindakan admin, cari & paginasi) |
 | `/u/<slug>?to=Nama` | Undangan tamu (tanpa akun) + formulir RSVP + 5 ucapan terbaru dengan tombol **Tampilkan lebih banyak** + tombol bagikan; HTML-nya disisipi meta Open Graph sesuai data undangan |
 | `/unggahan/<nama>` | Foto galeri hasil unggahan pelanggan (disajikan server dari `data/unggahan/`) |
 
@@ -251,6 +257,41 @@ memasangnya sebagai variabel CSS.
   `GET /app/api/admin/undangan/:id/templat/riwayat` mengembalikan riwayat terbaru (maks 20) untuk
   admin. Menyimpan templat yang sama tidak menambah riwayat.
 
+## Audit admin, verifikasi email & operasional
+
+- **Audit log admin** — migrasi `007_audit_admin.sql` menambah tabel `audit_admin` (admin, aksi,
+  target, detail JSON, waktu). Tindakan yang dicatat: tambah/ubah templat & paket, refund dan tandai
+  kedaluwarsa pesanan, sembunyikan/tampilkan/hapus RSVP, ganti templat undangan, serta tambah admin.
+  `GET /app/api/admin/audit?halaman=&batas=&q=` (khusus admin) mengembalikan daftar berhalaman
+  terbaru di atas dengan filter pencarian pada aksi/admin/target/detail. Tab **Audit** di `/admin`
+  menampilkan waktu, admin, aksi, target, dan ringkasan detail dengan pencarian serta pager.
+- **Verifikasi email pelanggan** — migrasi `008_verifikasi_email.sql` menambah
+  `pengguna.email_terverifikasi_pada` dan tabel `verifikasi_email` (hash SHA-256 token, berlaku 24
+  jam, sekali pakai). Saat mendaftar, server mengirim tautan `/verifikasi-email?token=…`; respons
+  pengguna menyertakan `email_terverifikasi` (boolean). Endpoint:
+  - `POST /app/api/auth/verifikasi-email` dengan `{ token }` → menandai email terverifikasi.
+  - `POST /app/api/auth/kirim-verifikasi` (wajib login; 5 permintaan/jam per pengguna) → membuat token
+    baru (membatalkan token lama) dan mengirim ulang email; bila sudah terverifikasi menjawab
+    `{ sudah: true }` tanpa mengirim email.
+  - Dashboard pelanggan menampilkan banner `#verifikasi-email` + tombol **Kirim ulang email
+    verifikasi** selama email belum terverifikasi; di mode pengembangan tautan verifikasi juga
+    ditampilkan (`#tautan-verifikasi-dev`). Verifikasi bersifat **lunak**: tidak memblokir checkout,
+    pembayaran, atau pemakaian undangan, tetapi statusnya terlihat di dashboard/admin.
+- **Notifikasi refund & pengingat kedaluwarsa** — `server/layanan/notifikasi.js` menambah
+  `kirimNotifikasiRefund` (dipanggil otomatis setelah admin berhasil refund; gagal kirim tidak
+  menggagalkan refund) dan `kirimPengingatKedaluwarsa`. Skrip `npm run pengingat:kedaluwarsa` mengirim
+  email ke pemilik undangan aktif yang masa aktifnya berakhir dalam N hari (bawaan 3; `--hari N`,
+  `--kering`, `--json`); migrasi `009_pengingat_kedaluwarsa.sql` menyimpan penanda agar pengingat
+  tidak dikirim berulang untuk masa aktif yang sama, dan pengingat dikirim lagi bila masa aktif
+  berubah. Email gagal tidak ditandai sehingga bisa dicoba pada jalan berikutnya.
+- **Healthcheck & pemantauan** — `GET /app/api/kesehatan` memeriksa koneksi basis data dan menambah
+  `basis_data`, `folder_unggahan`, `folder_outbox`. `npm run kesehatan -- <url>` (`skrip/cek-kesehatan.mjs`)
+  memantau endpoint untuk cron/monitoring (keluar 0 bila sehat, 1 bila gagal; `--json`, `--timeout`).
+  Contoh penjadwalan cron/systemd dan pemantauan ada di [`docs/DEPLOY.md`](docs/DEPLOY.md).
+- **Halaman legal** — `/privasi` dan `/syarat` tersedia publik, ditautkan dari kaki situs dan halaman
+  masuk/reset/verifikasi. Isinya adalah rancangan operasional; tinjau dengan penasihat hukum dan
+  ganti alamat kontak sebelum produksi.
+
 ## Akun & keamanan
 
 - **Lupa kata sandi** — `POST /app/api/auth/lupa-sandi` dengan `{ email }`. Jawaban selalu sama
@@ -264,9 +305,11 @@ memasangnya sebagai variabel CSS.
     kosong (pengembangan/pengujian), email disimpan sebagai berkas `.txt` (`.outbox`, bawaan
     `data/outbox`); **jangan andalkan outbox di produksi**. Kegagalan penyedia dicatat ke log dan tidak
     menggagalkan permintaan pengguna.
-  - **Notifikasi pembayaran** — setelah pembayaran benar-benar mengaktifkan undangan (webhook asli
+  - **Notifikasi email** — setelah pembayaran benar-benar mengaktifkan undangan (webhook asli
     maupun simulasi sandbox, bukan event duplikat), pelanggan menerima email "Undangan … sudah aktif"
-    berisi tautan `/u/<slug>`, tanggal aktif sampai, dan tautan dashboard.
+    berisi tautan `/u/<slug>`, tanggal aktif sampai, dan tautan dashboard. Email verifikasi dikirim
+    saat daftar/kirim ulang; email refund dikirim saat admin memproses refund. Pengingat masa aktif
+    dikirim lewat `npm run pengingat:kedaluwarsa`.
   - Di mode pengembangan (`npm run dev` menyetel `UNDARA_MODE_DEV=1`) respons menyertakan
     `pratinjau.tautan` dan halaman menampilkan tautan **Buka tautan reset** agar bisa dicoba tanpa
     SMTP. Di produksi (`npm start`) tautan tidak pernah dikembalikan lewat API.
@@ -393,9 +436,11 @@ pengembalian dana otomatis ke rekening, dan rekonsiliasi settlement tidak termas
 | `npm run demo:hapus -- --ya` | Hapus akun demo beserta undangan, pesanan, pembayaran, dan RSVP-nya (sebelum produksi) |
 | `npm run backup` | Backup database (`VACUUM INTO`) + folder unggahan ke `data/backup/` (rotasi 7 terbaru) |
 | `npm run bersih:unggahan` | Hapus berkas unggahan yatim (> 24 jam, tidak dirujuk undangan); opsi `--kering`, `--umur N` |
+| `npm run pengingat:kedaluwarsa` | Kirim email pengingat undangan aktif yang akan berakhir (bawaan 3 hari); `--hari N`, `--kering`, `--json` |
+| `npm run kesehatan -- <url>` | Cek `/app/api/kesehatan` untuk pemantauan/cron; `--json`, `--timeout <ms>` |
 | `npm start` / `npm run preview` | Jalankan server API + halaman hasil build (butuh `dist/` dari `npm run build`) |
 | `npm run build` | Bangun halaman platform + undangan ke `dist/` |
-| `npm test` | Tes server, isolasi data, pembayaran, RSVP, admin, moderasi ucapan & ganti templat, ekspor CSV & pencarian/paginasi, kontras, kode, statis, E2E HTTP |
+| `npm test` | Tes server, isolasi data, pembayaran, RSVP, admin, moderasi ucapan & ganti templat, audit admin, verifikasi email, notifikasi/refund/pengingat, ekspor CSV & pencarian/paginasi, kontras, kode, statis, E2E HTTP |
 | `npm run db:siap` | Migrasi + katalog awal + admin opsional |
 | `npm run admin:baru` | Tambah akun admin |
 | `npm run migrasi:status` | Lihat migrasi yang sudah diterapkan |
@@ -421,6 +466,10 @@ Tes otomatis (`tests/`):
 - `produksi.test.js` — adapter email HTTP (Authorization/from/to/tautan, kegagalan penyedia tidak
   menggagalkan alur), notifikasi undangan aktif sekali saja (simulasi + webhook + duplikat), backup
   `VACUUM INTO` + unggahan + rotasi, dan penghapusan akun demo.
+- `batch5.test.js` — audit admin (semua aksi penting, paginasi, pencarian, isolasi, refund ganda),
+  verifikasi email (token hash, sekali pakai, kirim ulang membatalkan token lama, rate limit, mode
+  pengembangan), notifikasi refund, pengingat kedaluwarsa (sekali per masa aktif, mode kering, kirim
+  ulang setelah masa aktif berubah), dan healthcheck.
 - `akun.test.js` — lupa/reset kata sandi (anti-enumerasi, token hash, kedaluwarsa, sekali pakai,
   sesi dicabut, outbox, mode pengembangan, rate limit), ganti kata sandi, serta hapus undangan
   (draf/belum dibayar vs aktif/berbayar, isolasi pemilik).
@@ -440,7 +489,7 @@ hanya untuk pengembangan). CI (`.github/workflows/ci.yml`) menjalankan `npm ci`,
 
 ```
 Undara/
-├── *.html                  Halaman platform (index, galeri, masuk, reset-sandi, editor, checkout, bayar, dashboard, admin, u)
+├── *.html                  Halaman platform (index, galeri, masuk, reset-sandi, verifikasi-email, privasi, syarat, editor, checkout, bayar, dashboard, admin, u)
 ├── src/
 │   ├── platform/           Gaya & logika halaman platform (ui.css, editor.js, admin.js, ...)
 │   ├── css/                Gaya mesin undangan tamu (dipakai ulang dari Undangan Kawung) + tamu.css + gaya.css
@@ -452,14 +501,14 @@ Undara/
 │   ├── index.js, app.js    Server & perakitan rute
 │   ├── db.js, seed.js      SQLite, migrasi, katalog awal
 │   ├── keamanan.js, validasi.js, http.js, statis.js
-│   ├── layanan/            auth, email, notifikasi, undangan, pesanan, pembayaran, rsvp, csv, batas, unggahan
+│   ├── layanan/            auth, audit, email, notifikasi, undangan, pesanan, pembayaran, rsvp, csv, batas, unggahan
 │   ├── rute/               auth, publik, pelanggan, admin, pembayaran (webhook), unggahan
-│   └── migrasi/            001_awal.sql, 002_publik.sql, 003_tampilan.sql, 004_reset_sandi.sql, 005_moderasi_ucapan.sql, 006_riwayat_templat.sql (+ .down.sql)
+│   └── migrasi/            001_awal.sql, 002_publik.sql, 003_tampilan.sql, 004_reset_sandi.sql, 005_moderasi_ucapan.sql, 006_riwayat_templat.sql, 007_audit_admin.sql, 008_verifikasi_email.sql, 009_pengingat_kedaluwarsa.sql (+ .down.sql)
 ├── data/                   undara.db + unggahan/ + outbox/ + backup/ (diabaikan git)
 ├── public/                 Aset statis (favicon, gambar, musik, og-undara.jpg untuk pratinjau tautan)
 ├── tema/                   6 tema: kawung-marun, senja-ungu, daun-sage, biru-laut, terakota, malam-emas (+ _contoh)
 ├── tests/                  Tes node:test
-├── skrip/                  siapkan-db, admin-baru, migrasi-status, akun-demo, hapus-demo, backup, bersih-unggahan, uji-browser, uji-browser-admin, uji-aksesibilitas
+├── skrip/                  siapkan-db, admin-baru, migrasi-status, akun-demo, hapus-demo, backup, bersih-unggahan, pengingat-kedaluwarsa, cek-kesehatan, uji-browser, uji-browser-admin, uji-aksesibilitas
 ├── docs/                   ARAH, DESAIN, RENCANA, DATABASE, DEPLOY
 ├── pelanggan/, rina-dimas/, templat/, public/   Undangan statis lama (tetap berfungsi)
 └── vite.config.js, package.json
@@ -475,6 +524,9 @@ Undara/
   oleh halaman Undara sendiri) dan `npm run build` sudah dijalankan setelah perubahan.
 - **Foto tidak tampil** — alamat harus lengkap `https://...`, dapat dibuka publik, dan jumlah foto
   berisi tidak melebihi batas paket.
+- **Email verifikasi/refund/pengingat tidak masuk** — di pengembangan email ditulis ke `data/outbox/`
+  (`UNDARA_OUTBOX`), bukan dikirim sungguhan; periksa folder itu atau isi `UNDARA_EMAIL_API_KEY`.
+  Di produksi periksa log server untuk kegagalan penyedia email.
 - **Tes browser gagal menemukan Playwright/Chromium** — `playwright` dan `axe-core` sudah menjadi
   devDependency (jalankan `npm install` lalu `npx playwright install chromium`, atau setel
   `CHROMIUM_PATH`). Skrip uji browser mencari `node_modules/playwright-core` lebih dulu, lalu cache
@@ -486,17 +538,19 @@ Di dalam repo ada folder `undangan/` berisi dokumen perencanaan lama (usulan sta
 PostgreSQL + Midtrans, paket Dasar Rp49.000 / Premium Rp99.000) tanpa kode. Folder itu **tidak
 diubah** dan tidak dipakai oleh implementasi ini. Implementasi di akar repo mengikuti keputusan
 yang dipilih di sesi ini: Node.js + SQLite, pembayaran sandbox, dan mesin Undangan Kawung (kini
-dengan 6 tema dan 3 gaya sampul). Bila folder `undangan/` sudah tidak dipakai, hapus terpisah; bila ada isinya yang ingin
-digabung (misalnya kebijakan refund atau nama templat), putuskan dulu sebelum diubah.
+dengan 6 tema dan 3 gaya sampul). Folder lama lain (`arsip/`, `pelanggan/`, `rina-dimas/`, `templat/`)
+juga dipertahankan karena masih dipakai atau menjadi arsip; **tidak dihapus otomatis**. Bila tidak
+dipakai lagi, lakukan pembersihan terpisah dengan persetujuan pemilik repo. Akun demo di database
+lokal juga tidak dihapus otomatis; jalankan `npm run demo:hapus -- --ya` sebelum produksi.
 
 ## Pekerjaan lanjutan yang disarankan
 
-- Adapter email HTTP sudah ada (Resend-compatible); tinggal verifikasi email dan template notifikasi lain
-  (pengingat kedaluwarsa, refund, dsb.).
 - Gateway pembayaran nyata (Midtrans/Xendit) + webhook publik HTTPS + rekonsiliasi.
 - Unggah foto dengan penyimpanan objek dan pemrosesan gambar (re-encode/resize).
-- Audit log admin, 2FA admin, dan halaman profil (ubah nama/email/hapus akun).
-- Halaman kebijakan privasi & syarat layanan sebelum dipakai publik.
-- Penjadwalan cron backup + pemantauan/log galat terpusat (log server saat ini ke konsol/journal).
-- Antrean moderasi ucapan terpusat & riwayat moderasi (siapa menyembunyikan/menghapus dan kapan),
-  serta uji aksesibilitas manual dengan pembaca layar.
+- 2FA admin, halaman profil (ubah nama/email/hapus akun), dan penandaan sesi perangkat.
+- Antrean moderasi ucapan terpusat, riwayat siapa menyembunyikan/menghapus ucapan di UI (sudah
+  tercatat di audit admin), serta uji aksesibilitas manual dengan pembaca layar.
+- Verifikasi email yang menegakkan kebijakan keras (mis. blokir checkout sebelum terverifikasi) bila
+  bisnis membutuhkannya; saat ini verifikasi bersifat lunak.
+- Penjadwalan cron/systemd nyata di server produksi (contoh sudah ada di `docs/DEPLOY.md`) dan
+  pengiriman log galat ke layanan pemantauan terpusat.

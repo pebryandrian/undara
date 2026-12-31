@@ -19,6 +19,8 @@
     "demo:hapus": "node skrip/hapus-demo.mjs",
     "backup": "node skrip/backup.mjs",
     "bersih:unggahan": "node skrip/bersih-unggahan.mjs",
+    "pengingat:kedaluwarsa": "node skrip/pengingat-kedaluwarsa.mjs",
+    "kesehatan": "node skrip/cek-kesehatan.mjs",
     "pelanggan:baru": "node skrip/pelanggan-baru.mjs"
   },
   "devDependencies": {

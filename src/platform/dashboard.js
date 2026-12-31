@@ -281,6 +281,41 @@ async function panelRsvp(undanganId) {
   return wadah;
 }
 
+function panelVerifikasiEmail() {
+  const info = h('p', { class: 'kecil redup', id: 'info-verifikasi', role: 'status', hidden: true, style: 'margin: 10px 0 0' });
+  const pratinjau = h('p', { class: 'kecil', id: 'pratinjau-verifikasi', hidden: true, style: 'margin: 8px 0 0' });
+  const tombol = h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', id: 'kirim-verifikasi' }, 'Kirim ulang email verifikasi');
+  const wadah = h('section', { class: 'panel', id: 'verifikasi-email', 'aria-labelledby': 'judul-verifikasi-email', style: 'margin-bottom: 24px' },
+    h('div', { class: 'panel-isi' },
+      h('h2', { id: 'judul-verifikasi-email', style: 'font-size: 1.4rem; margin-bottom: 6px' }, 'Verifikasi email kamu'),
+      h('p', { style: 'margin: 0' }, 'Kami sudah mengirim tautan verifikasi ke ', h('strong', null, pengguna.email), '. Cek kotak masuk atau folder spam.'),
+      h('div', { style: 'margin-top: 12px' }, tombol),
+      info,
+      pratinjau
+    )
+  );
+  tombol.addEventListener('click', async () => {
+    info.hidden = true;
+    pratinjau.hidden = true;
+    tombolSibuk(tombol, true, 'Mengirim…');
+    try {
+      const data = await api('/app/api/auth/kirim-verifikasi', { metode: 'POST', body: {} });
+      info.textContent = data.pesan || 'Email verifikasi sudah dikirim.';
+      info.hidden = false;
+      if (data.pratinjau && data.pratinjau.tautan) {
+        pratinjau.replaceChildren('Mode pengembangan: ', h('a', { href: data.pratinjau.tautan, id: 'tautan-verifikasi-dev' }, 'Buka tautan verifikasi'));
+        pratinjau.hidden = false;
+      }
+    } catch (err) {
+      info.textContent = err.message;
+      info.hidden = false;
+    } finally {
+      tombolSibuk(tombol, false);
+    }
+  });
+  return wadah;
+}
+
 async function mulai() {
   pengguna = await penggunaSaatIni();
   if (!wajibMasuk(pengguna, 'pelanggan')) return;
@@ -335,6 +370,7 @@ async function mulai() {
 
     akar.replaceChildren(...[
       kepala,
+      pengguna.peran === 'pelanggan' && !pengguna.email_terverifikasi ? panelVerifikasiEmail() : null,
       angka,
       h('div', { class: 'kepala-bagian', style: 'margin-bottom: 16px; display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:12px' },
         h('div', null, h('p', { class: 'etiket' }, 'Undangan saya'), h('h2', { style: 'margin:0' }, 'Undanganmu')),

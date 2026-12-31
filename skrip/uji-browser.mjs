@@ -126,6 +126,9 @@ try {
   await page.waitForTimeout(500);
   const demoGaya = demoFrame ? await demoFrame.evaluate(() => document.documentElement.dataset.gaya).catch(() => '') : '';
   lapor('panggung demo mengganti gaya sampul', demoGaya === 'bingkai', `gaya=${demoGaya}`);
+  const linkPrivasi = await page.locator('.kaki a', { hasText: 'Kebijakan privasi' }).getAttribute('href').catch(() => '');
+  const linkSyarat = await page.locator('.kaki a', { hasText: 'Syarat layanan' }).getAttribute('href').catch(() => '');
+  lapor('kaki beranda menautkan kebijakan privasi & syarat layanan', linkPrivasi === '/privasi' && linkSyarat === '/syarat', `${linkPrivasi} | ${linkSyarat}`);
 
   // Hormati prefers-reduced-motion: tanpa kelas gerak_html, semua konten langsung terlihat
   const ctxRed = await pasangRuteLokal(await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' }));
@@ -168,6 +171,37 @@ try {
   lapor('daftar akun mengarah ke dashboard', page.url().endsWith('/dashboard'));
   const kosong = await page.locator('.keadaan h3').first().innerText().catch(() => '');
   lapor('dashboard kosong mengajak ke langkah berikutnya', /Belum ada undangan/i.test(kosong), kosong);
+
+  // 3a. Verifikasi email: banner pengingat, kirim ulang, lalu buka tautan verifikasi
+  await page.waitForSelector('#verifikasi-email', { timeout: 8000 }).catch(() => {});
+  const teksVerif = await page.locator('#verifikasi-email').innerText().catch(() => '');
+  lapor('dashboard menampilkan pengingat verifikasi email', /Verifikasi email/i.test(teksVerif) && new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(teksVerif));
+  await page.click('#kirim-verifikasi');
+  await page.waitForSelector('#info-verifikasi:not([hidden])', { timeout: 8000 }).catch(() => {});
+  let tautanVerif = await page.locator('#tautan-verifikasi-dev').getAttribute('href').catch(() => null);
+  if (!tautanVerif) {
+    const folderOutbox = process.env.UNDARA_OUTBOX || path.join(process.cwd(), 'data', 'outbox');
+    try {
+      for (const nama of fs.readdirSync(folderOutbox).sort().reverse()) {
+        const isi = fs.readFileSync(path.join(folderOutbox, nama), 'utf8');
+        if (!isi.includes(`Kepada: ${email}\n`)) continue;
+        const m = isi.match(/https?:\/\/\S+\/verifikasi-email\?token=[A-Za-z0-9_-]+/);
+        if (m) { tautanVerif = m[0]; break; }
+      }
+    } catch { /* folder outbox belum ada */ }
+  }
+  lapor('kirim ulang verifikasi menghasilkan tautan /verifikasi-email',
+    !!tautanVerif && /\/verifikasi-email\?token=/.test(tautanVerif),
+    String(tautanVerif || '').replace(/token=.*/, 'token=…'));
+  if (tautanVerif) {
+    await page.goto(tautanVerif, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#ke-dashboard', { timeout: 8000 }).catch(() => {});
+    lapor('halaman verifikasi email menyatakan email terverifikasi',
+      /Email berhasil diverifikasi/i.test(await page.locator('#kotak-verifikasi').innerText().catch(() => '')));
+    await page.goto(`${DASAR}/dashboard`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.dashboard-kepala h1');
+    lapor('pengingat verifikasi hilang setelah email terverifikasi', (await page.locator('#verifikasi-email').count()) === 0);
+  }
 
   // 4. Pilih templat dari galeri -> editor
   await page.goto(DASAR + '/galeri', { waitUntil: 'networkidle' });
@@ -528,7 +562,7 @@ try {
   // 11. Tampilan seluler halaman utama & editor pelanggan
   const ctxHp = await pasangRuteLokal(await browser.newContext({ viewport: { width: 375, height: 812 }, storageState: await ctx.storageState() }));
   const hpHal = await ctxHp.newPage();
-  for (const jalur of ['/', '/galeri', '/dashboard', '/masuk']) {
+  for (const jalur of ['/', '/galeri', '/masuk', '/privasi', '/syarat', '/verifikasi-email', '/dashboard']) {
     await hpHal.goto(DASAR + jalur, { waitUntil: 'networkidle' });
     const lebar = await hpHal.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     lapor(`tampilan 375px ${jalur} tanpa scroll horizontal`, !lebar);
@@ -633,6 +667,12 @@ try {
     resAdminCsv.status() === 200 && /Budi Santoso/.test(teksAdminCsv)
       && /attachment; filename="rsvp-/.test(resAdminCsv.headers()['content-disposition'] || ''),
     `${linkCsvAdmin} -> ${resAdminCsv.status()}`);
+  await halAdmin.keyboard.press('Escape');
+  await halAdmin.waitForSelector('.dialog-cadangan', { state: 'detached' });
+  await halAdmin.locator('#tab-audit').click();
+  await halAdmin.waitForSelector('#admin-isi .panel', { timeout: 10000 }).catch(() => {});
+  await halAdmin.waitForFunction(() => /Audit admin/i.test(document.querySelector('#admin-isi')?.innerText || ''), null, { timeout: 8000 }).catch(() => {});
+  lapor('tab Audit admin terbuka dan menampilkan panel audit', /Audit admin/i.test(await halAdmin.locator('#admin-isi').innerText()));
   await ctxAdmin.close();
 
   lapor('tidak ada galat konsol di halaman yang diuji', galatKonsol.length === 0, galatKonsol.slice(0, 5).join(' | '));

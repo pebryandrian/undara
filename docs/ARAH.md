@@ -14,13 +14,15 @@ melihat acara dan mengirim RSVP; admin mengelola templat dan pesanan.
    aktif di `/u/<slug>?to=Nama`.
 5. Halaman tamu: undangan + formulir RSVP tanpa akun; admin mengelola templat, paket, pesanan,
    melihat rekap RSVP, memoderasi ucapan tamu, dan dapat mengganti templat undangan (termasuk yang
-   sudah aktif) tanpa mengubah tautan `/u/<slug>`.
+   sudah aktif) tanpa mengubah tautan `/u/<slug>`. Pelanggan memverifikasi email; admin memiliki
+   jejak audit tindakan; tersedia halaman kebijakan privasi & syarat layanan.
 
 ## TIDAK masuk v1
 - Gateway pembayaran nyata (Midtrans/Xendit), domain/kustom slug, login tamu, pengiriman undangan
   massal via WhatsApp/email, kode kupon, multi-bahasa.
-- Catatan: unggah foto (batch 1), notifikasi email (batch 3), serta moderasi ucapan, paginasi ucapan,
-  dan ganti templat oleh admin (batch 4) ditambahkan setelah v1 awal.
+- Catatan: unggah foto (batch 1), notifikasi email (batch 3), moderasi/paginasi ucapan & ganti
+  templat oleh admin (batch 4), serta verifikasi email, audit admin, notifikasi refund/pengingat
+  kedaluwarsa, halaman legal, dan healthcheck (batch 5) ditambahkan setelah v1 awal.
 
 ## Stack
 - **Vite + JavaScript + CSS biasa** — sudah dipakai repo; mesin undangan yang ada dipakai ulang.
