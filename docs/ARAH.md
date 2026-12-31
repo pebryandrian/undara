@@ -12,17 +12,21 @@ melihat acara dan mengirim RSVP; admin mengelola templat dan pesanan.
 3. Editor undangan dengan data acara dan pratinjau langsung di sampingnya.
 4. Checkout dan pembayaran online (simulasi sandbox ber-webhook); setelah lunas, tautan undangan
    aktif di `/u/<slug>?to=Nama`.
-5. Halaman tamu: undangan + formulir RSVP tanpa akun; admin mengelola templat, paket, pesanan, dan
-   melihat rekap RSVP.
+5. Halaman tamu: undangan + formulir RSVP tanpa akun; admin mengelola templat, paket, pesanan,
+   melihat rekap RSVP, memoderasi ucapan tamu, dan dapat mengganti templat undangan (termasuk yang
+   sudah aktif) tanpa mengubah tautan `/u/<slug>`.
 
 ## TIDAK masuk v1
-- Gateway pembayaran nyata (Midtrans/Xendit), unggah foto, domain/kustom slug, login tamu, kirim
-  undangan via WhatsApp/email, ganti templat, kode kupon, multi-bahasa, notifikasi.
+- Gateway pembayaran nyata (Midtrans/Xendit), domain/kustom slug, login tamu, pengiriman undangan
+  massal via WhatsApp/email, kode kupon, multi-bahasa.
+- Catatan: unggah foto (batch 1), notifikasi email (batch 3), serta moderasi ucapan, paginasi ucapan,
+  dan ganti templat oleh admin (batch 4) ditambahkan setelah v1 awal.
 
 ## Stack
 - **Vite + JavaScript + CSS biasa** — sudah dipakai repo; mesin undangan yang ada dipakai ulang.
 - **Node.js (http bawaan) + `node:sqlite`** — tanpa dependensi server baru; Node 26 sudah mendukung.
-- **Tes `node:test` bawaan** — tanpa pustaka tes tambahan.
+- **Tes `node:test` bawaan**; uji browser dan audit aksesibilitas memakai Playwright + axe-core
+  (devDependencies, tidak masuk bundel).
 
 ## Kriteria selesai (bisa diuji)
 - `npm test` lulus untuk: registrasi/login, isolasi data antar pelanggan (403/404), alur checkout

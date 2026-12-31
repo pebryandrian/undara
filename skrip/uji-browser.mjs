@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const kandidat = [
+  path.join(process.cwd(), 'node_modules', 'playwright-core'),
   path.join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx', '705bc6b22212b352', 'node_modules', 'playwright-core'),
   path.join(process.env.APPDATA || '', 'npm', 'node_modules', 'playwright-core'),
 ];
@@ -108,7 +109,9 @@ try {
   // Panggung demo tema & gaya: tombol tersedia dan iframe dimuat malas saat tergulir
   const jumlahTemaDemo = await page.locator('#pilih-tema-demo button').count();
   lapor('panggung demo menawarkan 6 tema', jumlahTemaDemo === 6, `tema=${jumlahTemaDemo}`);
-  await page.locator('#panggung-tema').scrollIntoViewIfNeeded();
+  // Gulir instan + tunggu animasi reveal selesai agar tombol tidak bergerak saat diklik (scroll-behavior: smooth).
+  await page.locator('#panggung-tema').evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'center' }));
+  await page.waitForTimeout(1250);
   await page.waitForFunction(() => {
     const f = document.getElementById('pratinjau-tema');
     try { return !!(f && f.contentDocument && f.contentDocument.querySelector('.sampul')); } catch { return false; }
@@ -348,6 +351,33 @@ try {
   const tombolBagikan = await halamanTamu.locator('#bagikan-undangan').innerText().catch(() => '');
   lapor('halaman tamu punya tombol bagikan undangan', /Bagikan undangan/i.test(tombolBagikan), tombolBagikan);
 
+  // 8b. Paginasi ucapan: kirim 6 RSVP tambahan lewat API lalu muat ulang halaman tamu.
+  for (let i = 1; i <= 6; i++) {
+    const r = await page.request.post(`${DASAR}/app/api/undangan/${slug}/rsvp`, {
+      data: { nama: `Tamu Tambahan ${i}`, kehadiran: 'tidak_hadir', ucapan: `Doa tambahan ke-${i}` },
+    });
+    if (r.status() !== 201) lapor(`kirim RSVP tambahan ke-${i}`, false, `status=${r.status()}`);
+  }
+  await halamanTamu.goto(`${DASAR}/u/${slug}`, { waitUntil: 'networkidle' });
+  await halamanTamu.waitForSelector('#buka');
+  await halamanTamu.click('#buka');
+  await halamanTamu.waitForSelector('#konten:not([inert])', { timeout: 8000 });
+  await halamanTamu.waitForTimeout(2200);
+  await halamanTamu.evaluate(() => document.getElementById('muat-ucapan')?.scrollIntoView({ behavior: 'instant', block: 'center' }));
+  await halamanTamu.waitForTimeout(700);
+  await halamanTamu.waitForSelector('#muat-ucapan:not([hidden])', { timeout: 8000 }).catch(() => {});
+  const ucapanAwal = await halamanTamu.locator('.daftar-ucapan > li').count();
+  const teksTombolUcapan = await halamanTamu.locator('#muat-ucapan').innerText().catch(() => '');
+  lapor('halaman tamu menampilkan 5 ucapan awal + tombol muat ucapan',
+    ucapanAwal === 5 && /Tampilkan lebih banyak \(2 lagi\)/i.test(teksTombolUcapan),
+    `li=${ucapanAwal} | ${teksTombolUcapan}`);
+  await halamanTamu.locator('#muat-ucapan').click();
+  await halamanTamu.waitForFunction(() => document.querySelectorAll('.daftar-ucapan > li').length === 7, null, { timeout: 8000 }).catch(() => {});
+  const ucapanSemua = await halamanTamu.locator('.daftar-ucapan > li').count();
+  lapor('tombol muat ucapan menampilkan seluruh 7 ucapan lalu tersembunyi',
+    ucapanSemua === 7 && (await halamanTamu.locator('#muat-ucapan').isHidden()),
+    `li=${ucapanSemua}`);
+
   // 9. Dashboard pelanggan menampilkan undangan aktif & RSVP
   await page.goto(`${DASAR}/dashboard`, { waitUntil: 'networkidle' });
   await page.waitForSelector('.kartu-undangan');
@@ -368,6 +398,33 @@ try {
       && /Budi Santoso/.test(teksCsv)
       && teksCsv.startsWith('No,Nama,Kehadiran,Jumlah Tamu,Ucapan,Dikirim'),
     `${hrefCsv} -> ${resCsv.status()}`);
+  // Moderasi ucapan oleh pemilik: sembunyikan, tampilkan lagi, lalu hapus satu RSVP.
+  const barisBudi = page.locator('#rsvp tbody tr', { hasText: 'Budi Santoso' });
+  await barisBudi.locator('[data-sembunyi-rsvp]').click();
+  await page.waitForFunction(() => {
+    const row = [...document.querySelectorAll('#rsvp tbody tr')].find((tr) => tr.innerText.includes('Budi Santoso'));
+    return !!(row && /Disembunyikan/.test(row.innerText) && /Tampilkan/.test(row.innerText));
+  }, null, { timeout: 8000 }).catch(() => {});
+  const publikSembunyi = await (await page.request.get(`${DASAR}/app/api/undangan/${slug}/publik`)).json();
+  lapor('pemilik menyembunyikan ucapan: ucapan hilang dari publik tetapi tetap di daftar',
+    publikSembunyi.ucapan_total === 6 && !publikSembunyi.ucapan.some((u) => u.nama === 'Budi Santoso')
+      && /Disembunyikan/.test(await barisBudi.innerText()),
+    `total=${publikSembunyi.ucapan_total}`);
+  await barisBudi.locator('[data-sembunyi-rsvp]').click();
+  await page.waitForFunction(() => {
+    const row = [...document.querySelectorAll('#rsvp tbody tr')].find((tr) => tr.innerText.includes('Budi Santoso'));
+    return !!(row && !/Disembunyikan/.test(row.innerText));
+  }, null, { timeout: 8000 }).catch(() => {});
+  const publikTampil = await (await page.request.get(`${DASAR}/app/api/undangan/${slug}/publik`)).json();
+  lapor('pemilik menampilkan kembali ucapan yang disembunyikan', publikTampil.ucapan_total === 7 && /Sembunyikan/.test(await barisBudi.innerText()), `total=${publikTampil.ucapan_total}`);
+  const barisTambahan = page.locator('#rsvp tbody tr', { hasText: 'Tamu Tambahan 1' });
+  await barisTambahan.locator('[data-hapus-rsvp]').click();
+  await page.waitForSelector('.dialog-cadangan .dialog-kotak[role="alertdialog"]');
+  lapor('dialog konfirmasi hapus RSVP terbuka', /Hapus RSVP tamu\?/i.test(await page.locator('.dialog-kotak').innerText()));
+  await page.locator('.dialog-kotak .tombol-bahaya').click();
+  await page.waitForFunction(() => ![...document.querySelectorAll('#rsvp tbody tr')].some((tr) => tr.innerText.includes('Tamu Tambahan 1')), null, { timeout: 8000 }).catch(() => {});
+  const publikHapus = await (await page.request.get(`${DASAR}/app/api/undangan/${slug}/publik`)).json();
+  lapor('pemilik menghapus RSVP dari dashboard', publikHapus.ucapan_total === 6 && (await page.locator('#rsvp tbody tr').count()) === 6, `total=${publikHapus.ucapan_total} baris=${await page.locator('#rsvp tbody tr').count()}`);
   // Panel "Bagikan ke tamu": tautan dengan nama tamu + tombol WhatsApp
   await page.waitForSelector('#bagikan');
   await page.fill('#nama-tamu-bagikan', 'Budi Santoso');

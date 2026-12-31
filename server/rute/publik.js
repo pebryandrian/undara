@@ -3,7 +3,7 @@ import { HttpError } from '../http.js';
 import { sekarang } from '../db.js';
 import { alamatIp, hashIp } from '../keamanan.js';
 import { periksaBatas, catatPercobaan } from '../layanan/batas.js';
-import { kirimRsvp, ringkasRsvp, daftarRsvp } from '../layanan/rsvp.js';
+import { kirimRsvp, ringkasRsvp, daftarUcapanPublik } from '../layanan/rsvp.js';
 import { rapikanDataUndangan, GAYA_TEMPLAT } from '../layanan/undangan.js';
 
 /* Pratinjau pratinjau editor: memvalidasi data mentah tanpa menyimpannya. */
@@ -74,6 +74,7 @@ export function daftarkanRute(router, { db, konteks }) {
       throw new HttpError(404, 'Undangan belum aktif atau tidak ditemukan. Periksa kembali tautan yang kamu terima.');
     }
     const tema = konteks.tema[undangan.tema] || konteks.tema[undangan.tema_templat] || null;
+    const awal = daftarUcapanPublik(db, undangan.id, { halaman: 1, batas: 5 });
     return [200, {
       slug: undangan.slug,
       templat: undangan.templat,
@@ -82,8 +83,18 @@ export function daftarkanRute(router, { db, konteks }) {
       data: undangan.data,
       aktif_sampai: undangan.aktif_sampai,
       ringkasan: ringkasRsvp(db, undangan.id),
-      ucapan: daftarRsvp(db, undangan.id, 30).map((r) => ({ nama: r.nama, kehadiran: r.kehadiran, jumlah_tamu: r.jumlah_tamu, ucapan: r.ucapan, dibuat_pada: r.dibuat_pada })),
+      ucapan: awal.ucapan,
+      ucapan_total: awal.total,
+      ucapan_batas: awal.batas,
     }];
+  });
+
+  router.tambah('GET', '/app/api/undangan/:slug/ucapan', async (req, res, ctx) => {
+    const undangan = undanganPublik(db, ctx.params.slug);
+    if (!undangan) throw new HttpError(404, 'Undangan belum aktif atau tidak ditemukan. Periksa kembali tautan yang kamu terima.');
+    const halaman = ctx.query.get('halaman');
+    const batas = ctx.query.get('batas');
+    return [200, daftarUcapanPublik(db, undangan.id, { halaman, batas })];
   });
 
   router.tambah('POST', '/app/api/undangan/:slug/rsvp', async (req, res, ctx) => {

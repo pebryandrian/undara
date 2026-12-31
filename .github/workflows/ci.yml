@@ -20,3 +20,33 @@ jobs:
       # e2e.test.js & statis.test.js memakai hasil build, jadi build dulu sebelum tes.
       - run: npm run build
       - run: npm test
+      - name: Pasang Chromium untuk uji browser & aksesibilitas
+        run: npx playwright install --with-deps chromium
+      - name: Uji browser, Playwright & audit aksesibilitas
+        env:
+          PORT: '4010'
+          UNDARA_DB: ${{ runner.temp }}/undara-uji/undara.db
+          UNDARA_UNGGAHAN: ${{ runner.temp }}/undara-uji/unggahan
+          UNDARA_OUTBOX: ${{ runner.temp }}/undara-uji/outbox
+          UNDARA_MODE_DEV: '1'
+          UNDARA_EMAIL_API_KEY: ''
+          UNDARA_ADMIN_EMAIL: admin@undara.test
+          UNDARA_ADMIN_SANDI: sandi-admin-panjang-123
+          UNDARA_URL_PUBLIK: http://127.0.0.1:4010
+          UNDARA_URL: http://127.0.0.1:4010
+        run: |
+          mkdir -p "$UNDARA_UNGGAHAN" "$UNDARA_OUTBOX" "$(dirname "$UNDARA_DB")"
+          node server/index.js > server-uji.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS "$UNDARA_URL/app/api/kesehatan" >/dev/null; then break; fi
+            sleep 0.5
+          done
+          curl -fsS "$UNDARA_URL/app/api/kesehatan" >/dev/null
+          node skrip/uji-browser.mjs
+          node skrip/uji-browser-admin.mjs
+          node skrip/uji-aksesibilitas.mjs
+      - name: Tampilkan log server bila uji browser gagal
+        if: failure()
+        run: cat server-uji.log || true

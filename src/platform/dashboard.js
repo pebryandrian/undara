@@ -1,6 +1,6 @@
 /* ===== DASHBOARD PELANGGAN: daftar undangan, status pesanan, tautan, rekap RSVP ===== */
 import { api, penggunaSaatIni, wajibMasuk } from './api.js';
-import { h, bidang, tombolSibuk, rupiah, tanggalPendek, tautanUndangan, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, LABEL_STATUS } from './ui.js';
+import { h, bidang, tombolSibuk, rupiah, tanggalPendek, tautanUndangan, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, LABEL_STATUS, perangkapFokus } from './ui.js';
 import { pasangKepala } from './tata.js';
 import { mulaiGerak, segarkanGerak } from './gerak.js';
 import { pratinjauTemplat } from './kartu.js';
@@ -73,6 +73,7 @@ function kartuUndangan(u) {
   if (['draf', 'menunggu_bayar', 'kedaluwarsa'].includes(u.status)) {
     aksi.push(h('button', { type: 'button', class: 'tombol tombol-bahaya tombol-kecil', dataset: { hapusUndangan: u.id }, 'aria-label': `Hapus undangan ${judulUndangan(u)}` }, 'Hapus'));
   }
+  const tersembunyi = (u.ringkasan_rsvp && u.ringkasan_rsvp.disembunyikan) || 0;
 
   const r = u.ringkasan_rsvp || { hadir: 0, total_tamu: 0, tidak_hadir: 0 };
   return h('article', { class: 'kartu-undangan', 'data-reveal': 'skala' },
@@ -83,7 +84,8 @@ function kartuUndangan(u) {
         h('p', null, `${namaPasangan(u)} · ${u.templat_nama}`),
         h('div', { class: 'kartu-undangan-meta' },
           lencana(u.status),
-          h('span', { class: 'kecil redup' }, `/u/${u.slug}`)
+          h('span', { class: 'kecil redup' }, `/u/${u.slug}`),
+          tersembunyi ? h('span', { class: 'kecil redup' }, `${tersembunyi} ucapan disembunyikan`) : null
         ),
         pesan ? h('p', { class: 'kecil', style: 'margin-top: 8px; color: var(--peringatan)' }, pesan.teks) : null
       )
@@ -97,46 +99,57 @@ function kartuUndangan(u) {
   );
 }
 
-/* Dialog konfirmasi hapus undangan (tanpa window.confirm agar konsisten & mudah diakses). */
-function bukaKonfirmasiHapus(u, setelah) {
+/* Dialog konfirmasi umum (tanpa window.confirm agar konsisten, berperangkap fokus, & mudah diakses). */
+function bukaKonfirmasi({ judul, isi, label = 'Hapus', labelSibuk = 'Menghapus…', jalankan, setelah }) {
   const lama = document.querySelector('.dialog-cadangan');
   if (lama) lama.remove();
+  const teksId = `judul-dialog-konfirmasi-${Date.now()}`;
+  const isiId = `isi-dialog-konfirmasi-${Date.now()}`;
   const galat = h('div', { class: 'bidang-galat', role: 'alert', hidden: true });
   const batal = h('button', { type: 'button', class: 'tombol tombol-garis' }, 'Batal');
-  const hapus = h('button', { type: 'button', class: 'tombol tombol-bahaya' }, 'Hapus undangan');
+  const ya = h('button', { type: 'button', class: 'tombol tombol-bahaya' }, label);
   const kotak = h('div', {
     class: 'dialog-kotak', role: 'alertdialog', 'aria-modal': 'true',
-    'aria-labelledby': 'judul-dialog-hapus', 'aria-describedby': 'isi-dialog-hapus',
+    'aria-labelledby': teksId, 'aria-describedby': isiId,
   },
-    h('h2', { id: 'judul-dialog-hapus' }, 'Hapus undangan?'),
-    h('div', { id: 'isi-dialog-hapus' },
-      h('p', null, 'Undangan ', h('strong', null, judulUndangan(u)), ' (', h('code', null, `/u/${u.slug}`), ') akan dihapus permanen beserta RSVP dan pesanan yang belum dibayar.'),
-      h('p', { class: 'kecil redup' }, 'Undangan yang sudah pernah dibayar tidak bisa dihapus. Tindakan ini tidak bisa dibatalkan.'),
-      galat
-    ),
-    h('div', { class: 'dialog-aksi' }, batal, hapus)
+    h('h2', { id: teksId }, judul),
+    h('div', { id: isiId }, isi, galat),
+    h('div', { class: 'dialog-aksi' }, batal, ya)
   );
   const latar = h('div', { class: 'dialog-cadangan' }, kotak);
-  const tutup = () => { latar.remove(); document.removeEventListener('keydown', esc); };
+  const trap = perangkapFokus(kotak);
+  const tutup = () => { latar.remove(); document.removeEventListener('keydown', esc); trap.lepas(); };
   const esc = (e) => { if (e.key === 'Escape') tutup(); };
   latar.addEventListener('click', (e) => { if (e.target === latar) tutup(); });
   document.addEventListener('keydown', esc);
   document.body.append(latar);
   batal.addEventListener('click', tutup);
   batal.focus();
-  hapus.addEventListener('click', async () => {
+  ya.addEventListener('click', async () => {
     galat.hidden = true;
-    tombolSibuk(hapus, true, 'Menghapus…');
+    tombolSibuk(ya, true, labelSibuk);
     try {
-      await api(`/app/api/undangan/${encodeURIComponent(u.id)}`, { metode: 'DELETE', body: {} });
+      await jalankan();
       tutup();
-      beritahu('Undangan dihapus.');
-      setelah();
+      await setelah();
     } catch (err) {
       galat.textContent = err.message;
       galat.hidden = false;
-      tombolSibuk(hapus, false);
+      tombolSibuk(ya, false);
     }
+  });
+}
+
+function konfirmasiHapusUndangan(u) {
+  bukaKonfirmasi({
+    judul: 'Hapus undangan?',
+    isi: h('div', null,
+      h('p', null, 'Undangan ', h('strong', null, judulUndangan(u)), ' (', h('code', null, `/u/${u.slug}`), ') akan dihapus permanen beserta RSVP dan pesanan yang belum dibayar.'),
+      h('p', { class: 'kecil redup' }, 'Undangan yang sudah pernah dibayar tidak bisa dihapus. Tindakan ini tidak bisa dibatalkan.')
+    ),
+    label: 'Hapus undangan',
+    jalankan: () => api(`/app/api/undangan/${encodeURIComponent(u.id)}`, { metode: 'DELETE', body: {} }),
+    setelah: () => { beritahu('Undangan dihapus.'); location.replace('/dashboard'); },
   });
 }
 
@@ -200,30 +213,71 @@ function panelBagikan(u) {
 async function panelRsvp(undanganId) {
   const wadah = h('div', { class: 'panel', id: 'rsvp', style: 'margin-top: 24px' });
   wadah.append(h('div', { class: 'panel-kepala' }, h('h2', null, 'RSVP & ucapan tamu')), h('div', { class: 'panel-isi' }, keadaanMemuat('Memuat RSVP…')));
-  try {
-    const data = await api(`/app/api/undangan/${encodeURIComponent(undanganId)}/rsvp`);
-    const r = data.ringkasan;
-    const unduh = h('a', { id: 'unduh-rsvp', class: 'tombol tombol-garis tombol-kecil', href: `/app/api/undangan/${encodeURIComponent(undanganId)}/rsvp.csv`, download: '' }, 'Unduh CSV');
-    wadah.replaceChildren(
-      h('div', { class: 'panel-kepala' }, h('h2', null, 'RSVP & ucapan tamu'),
-        h('div', { class: 'panel-kepala-kanan' },
-          h('span', { class: 'kecil redup' }, `${r.hadir} hadir · ${r.total_tamu} orang · ${r.tidak_hadir} tidak hadir`),
-          unduh)),
-      data.daftar.length
-        ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
-          h('thead', null, h('tr', null, h('th', null, 'Nama'), h('th', null, 'Kehadiran'), h('th', null, 'Ucapan'), h('th', null, 'Dikirim'))),
-          h('tbody', null, data.daftar.map((x) => h('tr', null,
-            h('td', null, x.nama),
-            h('td', null, x.kehadiran === 'hadir' ? `Hadir · ${x.jumlah_tamu} orang` : 'Tidak hadir'),
-            h('td', { style: 'white-space: normal; min-width: 220px; text-align: left' }, x.ucapan || '—'),
-            h('td', { style: 'text-align: left' }, tanggalPendek(x.dibuat_pada))
-          )))
-        ))
-        : h('div', { class: 'panel-isi' }, h('p', { class: 'redup', style: 'margin:0' }, 'Belum ada tamu yang mengirim RSVP. Bagikan tautan undanganmu agar tamu bisa mengonfirmasi kehadiran.'))
-    );
-  } catch (err) {
-    wadah.replaceChildren(h('div', { class: 'panel-kepala' }, h('h2', null, 'RSVP & ucapan tamu')), h('div', { class: 'panel-isi' }, keadaanGalat(err.message || 'RSVP belum bisa dimuat.')));
+
+  async function muat() {
+    try {
+      const data = await api(`/app/api/undangan/${encodeURIComponent(undanganId)}/rsvp`);
+      const r = data.ringkasan;
+      const unduh = h('a', { id: 'unduh-rsvp', class: 'tombol tombol-garis tombol-kecil', href: `/app/api/undangan/${encodeURIComponent(undanganId)}/rsvp.csv`, download: '' }, 'Unduh CSV');
+      const ringkasTeks = `${r.hadir} hadir · ${r.total_tamu} orang · ${r.tidak_hadir} tidak hadir${r.disembunyikan ? ` · ${r.disembunyikan} disembunyikan` : ''}`;
+      wadah.replaceChildren(
+        h('div', { class: 'panel-kepala' }, h('h2', null, 'RSVP & ucapan tamu'),
+          h('div', { class: 'panel-kepala-kanan' },
+            h('span', { class: 'kecil redup' }, ringkasTeks),
+            unduh)),
+        data.daftar.length
+          ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
+            h('thead', null, h('tr', null, h('th', null, 'Nama'), h('th', null, 'Kehadiran'), h('th', null, 'Ucapan'), h('th', null, 'Dikirim'), h('th', null, 'Aksi'))),
+            h('tbody', null, data.daftar.map((x) => h('tr', { class: x.disembunyikan ? 'baris-tersembunyi' : null },
+              h('td', null, x.nama, x.disembunyikan ? h('div', { style: 'margin-top: 4px' }, h('span', { class: 'lencana lencana-draf' }, 'Disembunyikan')) : null),
+              h('td', null, x.kehadiran === 'hadir' ? `Hadir · ${x.jumlah_tamu} orang` : 'Tidak hadir'),
+              h('td', { style: 'white-space: normal; min-width: 220px; text-align: left' }, x.ucapan || '—'),
+              h('td', { style: 'text-align: left' }, tanggalPendek(x.dibuat_pada)),
+              h('td', null, h('span', { class: 'sel-aksi' },
+                h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', dataset: { sembunyiRsvp: x.id, sembunyikan: x.disembunyikan ? '0' : '1' }, 'aria-label': `${x.disembunyikan ? 'Tampilkan' : 'Sembunyikan'} RSVP ${x.nama}` }, x.disembunyikan ? 'Tampilkan' : 'Sembunyikan'),
+                h('button', { type: 'button', class: 'tombol tombol-bahaya tombol-kecil', dataset: { hapusRsvp: x.id, nama: x.nama }, 'aria-label': `Hapus RSVP ${x.nama}` }, 'Hapus')
+              ))
+            )))
+          ))
+          : h('div', { class: 'panel-isi' }, h('p', { class: 'redup', style: 'margin:0' }, 'Belum ada tamu yang mengirim RSVP. Bagikan tautan undanganmu agar tamu bisa mengonfirmasi kehadiran.'))
+      );
+    } catch (err) {
+      wadah.replaceChildren(h('div', { class: 'panel-kepala' }, h('h2', null, 'RSVP & ucapan tamu')), h('div', { class: 'panel-isi' }, keadaanGalat(err.message || 'RSVP belum bisa dimuat.')));
+    }
   }
+
+  wadah.addEventListener('click', async (e) => {
+    const sembunyi = e.target.closest('[data-sembunyi-rsvp]');
+    if (sembunyi) {
+      const akanSembunyi = sembunyi.dataset.sembunyikan === '1';
+      tombolSibuk(sembunyi, true, 'Menyimpan…');
+      try {
+        await api(`/app/api/undangan/${encodeURIComponent(undanganId)}/rsvp/${encodeURIComponent(sembunyi.dataset.sembunyiRsvp)}/sembunyikan`, { metode: 'POST', body: { sembunyikan: akanSembunyi } });
+        beritahu(akanSembunyi ? 'Ucapan disembunyikan dari halaman tamu.' : 'Ucapan ditampilkan kembali di halaman tamu.');
+        await muat();
+      } catch (err) {
+        beritahu(err.message, { galat: true });
+        tombolSibuk(sembunyi, false);
+      }
+      return;
+    }
+    const hapus = e.target.closest('[data-hapus-rsvp]');
+    if (hapus) {
+      const nama = hapus.dataset.nama || 'tamu';
+      bukaKonfirmasi({
+        judul: 'Hapus RSVP tamu?',
+        isi: h('div', null,
+          h('p', null, 'RSVP dari ', h('strong', null, nama), ' akan dihapus permanen dan tidak lagi dihitung di rekap.'),
+          h('p', { class: 'kecil redup' }, 'Tindakan ini tidak bisa dibatalkan. Untuk menyembunyikan sementara, gunakan tombol Sembunyikan.')
+        ),
+        label: 'Hapus RSVP',
+        jalankan: () => api(`/app/api/undangan/${encodeURIComponent(undanganId)}/rsvp/${encodeURIComponent(hapus.dataset.hapusRsvp)}`, { metode: 'DELETE', body: {} }),
+        setelah: async () => { beritahu('RSVP dihapus.'); await muat(); },
+      });
+    }
+  });
+
+  await muat();
   return wadah;
 }
 
@@ -301,7 +355,7 @@ async function mulai() {
       const hapus = e.target.closest('[data-hapus-undangan]');
       if (hapus) {
         const u = undangan.find((x) => x.id === hapus.dataset.hapusUndangan);
-        if (u) bukaKonfirmasiHapus(u, () => location.replace('/dashboard'));
+        if (u) konfirmasiHapusUndangan(u);
         return;
       }
       const salin = e.target.closest('[data-salin]');

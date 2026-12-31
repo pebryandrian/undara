@@ -93,6 +93,33 @@ export function aturGalatBidang(form, petaGalat = {}) {
   }
 }
 
+/* Perangkap fokus untuk dialog: Tab/Shift+Tab berputar di dalam kotak dan fokus dikembalikan
+   ke elemen pemicu saat dilepas. Mengembalikan { lepas } untuk dipanggil saat dialog ditutup. */
+const FOKUSABEL = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+export function perangkapFokus(kotak) {
+  const sebelumnya = document.activeElement;
+  function kunci(e) {
+    if (e.key !== 'Tab') return;
+    const daftar = [...kotak.querySelectorAll(FOKUSABEL)].filter((el) => !el.hidden && el.offsetParent !== null);
+    if (!daftar.length) { e.preventDefault(); return; }
+    const pertama = daftar[0];
+    const terakhir = daftar[daftar.length - 1];
+    const aktif = document.activeElement;
+    if (e.shiftKey) {
+      if (aktif === pertama || !kotak.contains(aktif)) { e.preventDefault(); terakhir.focus(); }
+    } else if (aktif === terakhir || !kotak.contains(aktif)) {
+      e.preventDefault(); pertama.focus();
+    }
+  }
+  document.addEventListener('keydown', kunci);
+  return {
+    lepas() {
+      document.removeEventListener('keydown', kunci);
+      if (sebelumnya && typeof sebelumnya.focus === 'function' && document.contains(sebelumnya)) sebelumnya.focus();
+    },
+  };
+}
+
 export function tombolSibuk(tombol, sibuk, teksSibuk) {
   if (!tombol) return;
   if (sibuk) {

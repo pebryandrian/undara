@@ -5,15 +5,17 @@ Pelanggan mendaftar, memilih satu dari enam templat, mengisi data acara sambil m
 langsung, mengatur sendiri tema warna, gaya sampul, serta urutan/bagian undangan lewat bagian
 **Tampilan** (seperti CMS), memilih paket, membayar, lalu membagikan satu tautan `/u/<slug>` kepada
 tamu. Tamu membuka undangan dan mengirim RSVP tanpa akun. Admin mengelola templat (termasuk tema &
-gaya bawaan), paket, pesanan, refund, mencari/menyaring daftar pesanan & undangan, serta melihat dan
+gaya bawaan), paket, pesanan, refund, mencari/menyaring daftar pesanan & undangan, mengganti templat
+undangan (termasuk yang sudah aktif), memoderasi ucapan tamu (sembunyikan/hapus), serta melihat dan
 mengunduh rekap RSVP (CSV).
 
 Versi ini: **6 templat, 6 tema, 3 gaya sampul** (`kawung`, `polos`, `bingkai`), 2 paket, pembayaran
 **simulasi sandbox**, unggah foto galeri (JPG/PNG/WebP, maks 5 MB, metadata dibuang) atau tempel
 tautan `https://`, pratinjau tautan WhatsApp (Open Graph + gambar bawaan `og-undara.jpg`), generator
 tautan tamu `?to=Nama`, ekspor CSV RSVP, pencarian & paginasi admin, lupa/ganti kata sandi + hapus
-undangan, email transaksional (API HTTP / outbox) + notifikasi undangan aktif, backup database +
-unggahan, serta CI GitHub Actions.
+undangan, email transaksional (API HTTP / outbox) + notifikasi undangan aktif, moderasi & paginasi
+ucapan tamu, ganti templat undangan oleh admin, audit aksesibilitas (axe + perangkap fokus), backup
+database + unggahan, serta CI GitHub Actions (termasuk Playwright).
 
 - Arah produk & batasan v1: [`docs/ARAH.md`](docs/ARAH.md)
 - Desain visual: [`docs/DESAIN.md`](docs/DESAIN.md)
@@ -26,7 +28,8 @@ unggahan, serta CI GitHub Actions.
 - **Frontend**: Vite + HTML, CSS, JavaScript biasa. Mesin undangan tamu (`src/js/`) adalah mesin
   Undangan Kawung yang sudah ada di repo ini, ditambah RSVP tersimpan.
 - **Backend**: Node.js (`http` bawaan) + `node:sqlite` (bawaan Node 22.5+, tanpa dependensi server).
-- **Tes**: `node:test` bawaan. Tidak ada dependensi baru selain Vite yang sudah terpasang.
+- **Tes**: `node:test` bawaan; uji browser dan audit aksesibilitas memakai `playwright` + `axe-core`
+  (devDependencies, tidak masuk bundel). Backend tanpa dependensi server.
 
 Butuh **Node.js 22.5 atau lebih baru** (diuji di Node 26).
 
@@ -124,9 +127,9 @@ berfungsi lewat server Node (`npm start`); di Vite buka `/u.html?pratinjau=1` un
 | `/editor?undangan=<id>` | Editor data acara + bagian Tampilan (tema, gaya, urutan/bagian) + pratinjau langsung; simpan otomatis |
 | `/checkout?undangan=<id>` | Pilih paket, ringkasan pesanan |
 | `/bayar?pesanan=<id>` | Tagihan & simulasi pembayaran sandbox (berhasil/gagal/kedaluwarsa), tautan aktif |
-| `/dashboard` | Undangan milik pengguna, status pesanan, hapus undangan yang belum dibayar, `?undangan=<id>` membuka rekap RSVP + **Unduh CSV**, panel **Keamanan akun** (ganti kata sandi) |
-| `/admin` | Ringkasan + panel **Keamanan akun**, templat, paket & harga, pesanan & pembayaran (cari, saring status, paginasi, refund), undangan & RSVP (cari, paginasi, unduh CSV) |
-| `/u/<slug>?to=Nama` | Undangan tamu (tanpa akun) + formulir RSVP + tombol bagikan; HTML-nya disisipi meta Open Graph sesuai data undangan |
+| `/dashboard` | Undangan milik pengguna, status pesanan, hapus undangan yang belum dibayar, `?undangan=<id>` membuka rekap RSVP + moderasi ucapan (Sembunyikan/Tampilkan, Hapus) + **Unduh CSV**, panel **Keamanan akun** (ganti kata sandi) |
+| `/admin` | Ringkasan + panel **Keamanan akun**, templat, paket & harga, pesanan & pembayaran (cari, saring status, paginasi, refund), undangan & RSVP (cari, paginasi, ganti templat undangan, moderasi ucapan, unduh CSV) |
+| `/u/<slug>?to=Nama` | Undangan tamu (tanpa akun) + formulir RSVP + 5 ucapan terbaru dengan tombol **Tampilkan lebih banyak** + tombol bagikan; HTML-nya disisipi meta Open Graph sesuai data undangan |
 | `/unggahan/<nama>` | Foto galeri hasil unggahan pelanggan (disajikan server dari `data/unggahan/`) |
 
 Undangan statis lama (`/rina-dimas/`) tetap dilayani.
@@ -207,8 +210,46 @@ memasangnya sebagai variabel CSS.
   (otomatis setelah berhenti mengetik / Enter), saringan status server-side, serta tombol
   Sebelumnya/Berikutnya dengan info `N data · Hal X dari Y`.
 - **CI** — `.github/workflows/ci.yml` (GitHub Actions, `ubuntu-latest`, Node 24): `npm ci`,
-  `npm run build`, lalu `npm test`. Uji browser Playwright (`skrip/uji-browser*.mjs`) belum masuk CI
-  karena membutuhkan Chromium lokal.
+  `npm run build`, `npm test`, lalu memasang Chromium (`npx playwright install --with-deps chromium`)
+  dan menjalankan server sementara (database, unggahan, outbox di folder temp; `UNDARA_MODE_DEV=1`)
+  untuk `skrip/uji-browser.mjs`, `skrip/uji-browser-admin.mjs`, dan `skrip/uji-aksesibilitas.mjs`
+  (axe-core WCAG 2.1 A/AA + uji perangkap fokus dialog).
+
+## Moderasi ucapan, paginasi & ganti templat
+
+- **Paginasi ucapan tamu** — `GET /app/api/undangan/:slug/publik` mengembalikan **5 ucapan terbaru**
+  yang tampil (`ucapan`) ditambah `ucapan_total` dan `ucapan_batas`. Halaman tamu menampilkan tombol
+  **Tampilkan lebih banyak (N lagi)** (`#muat-ucapan`) yang memuat halaman berikutnya dari
+  `GET /app/api/undangan/:slug/ucapan?halaman=2&batas=5` (batas bawaan 5, maks 50; halaman di luar
+  jangkauan dijepit ke halaman terakhir; ucapan yang disembunyikan tidak pernah ikut). Ucapan baru
+  dari formulir RSVP langsung masuk daftar dan dihitung; item digabung berdasarkan `id` agar tidak
+  ganda.
+- **Sembunyikan vs hapus** — migrasi `005_moderasi_ucapan.sql` menambah kolom `rsvp.disembunyikan`
+  (0/1). Menyembunyikan bersifat sementara dan bisa dibatalkan: ucapan hilang dari `/publik`,
+  `/ucapan`, dan halaman tamu, tetapi tetap ada di daftar pemilik/admin (ditandai `disembunyikan`)
+  dan di ekspor CSV. Rekap kehadiran (`ringkasan.total`, `hadir`, `tidak_hadir`, `total_tamu`) tetap
+  menghitung semua RSVP; `ringkasan.disembunyikan` menunjukkan jumlah yang disembunyikan. Menghapus
+  RSVP bersifat permanen dan mengurangi rekap.
+- **Endpoint moderasi** (semua wajib login; isolasi pemilik tetap berlaku — pelanggan lain `404`,
+  non-admin `403`):
+  - Pemilik: `POST /app/api/undangan/:id/rsvp/:rsvpId/sembunyikan` dengan `{ sembunyikan: true|false }`
+    dan `DELETE /app/api/undangan/:id/rsvp/:rsvpId`.
+  - Admin: `POST /app/api/admin/undangan/:id/rsvp/:rsvpId/sembunyikan` dan
+    `DELETE /app/api/admin/undangan/:id/rsvp/:rsvpId`.
+  - UI: panel *RSVP & ucapan tamu* di dashboard punya kolom **Aksi** (Sembunyikan/Tampilkan, Hapus
+    dengan dialog konfirmasi); dialog *Rekap RSVP* admin punya aksi yang sama. Semua dialog memakai
+    perangkap fokus bersama (`perangkapFokus` di `src/platform/ui.js`): Tab/Shift+Tab berputar di
+    dalam dialog dan fokus kembali ke tombol pemicu saat ditutup/Escape.
+- **Ganti templat undangan oleh admin** — `PUT /app/api/admin/undangan/:id/templat` dengan
+  `{ templat_kode }` (kode harus valid dan dikenal; selain itu `422` pada kolom `templat_kode`).
+  Hanya mengubah `templat_id` dan `diubah_pada`: `slug`, status, pesanan, dan data undangan tidak
+  berubah. Tema/gaya pilihan pelanggan di `undangan.data.tampilan` tetap dihormati; undangan yang
+  belum memilih tema/gaya mengikuti bawaan templat baru. Tombol **Ganti templat** di tab *Undangan &
+  RSVP* admin membuka dialog pilihan templat sebagai konfirmasi; daftar admin kini menyertakan
+  `templat_kode`. Setiap perubahan dicatat di tabel `riwayat_templat` (templat lama, templat baru,
+  admin yang mengubah, waktu) dan ditampilkan di bagian **Riwayat perubahan templat** pada dialog;
+  `GET /app/api/admin/undangan/:id/templat/riwayat` mengembalikan riwayat terbaru (maks 20) untuk
+  admin. Menyimpan templat yang sama tidak menambah riwayat.
 
 ## Akun & keamanan
 
@@ -354,12 +395,13 @@ pengembalian dana otomatis ke rekening, dan rekonsiliasi settlement tidak termas
 | `npm run bersih:unggahan` | Hapus berkas unggahan yatim (> 24 jam, tidak dirujuk undangan); opsi `--kering`, `--umur N` |
 | `npm start` / `npm run preview` | Jalankan server API + halaman hasil build (butuh `dist/` dari `npm run build`) |
 | `npm run build` | Bangun halaman platform + undangan ke `dist/` |
-| `npm test` | Tes server, isolasi data, pembayaran, RSVP, admin, ekspor CSV & pencarian/paginasi, kontras, kode, statis, E2E HTTP |
+| `npm test` | Tes server, isolasi data, pembayaran, RSVP, admin, moderasi ucapan & ganti templat, ekspor CSV & pencarian/paginasi, kontras, kode, statis, E2E HTTP |
 | `npm run db:siap` | Migrasi + katalog awal + admin opsional |
 | `npm run admin:baru` | Tambah akun admin |
 | `npm run migrasi:status` | Lihat migrasi yang sudah diterapkan |
-| `node skrip/uji-browser.mjs` | Uji browser alur pelanggan & tamu (butuh Playwright + Chromium lokal) |
-| `node skrip/uji-browser-admin.mjs` | Uji browser alur admin (butuh server berjalan dengan akun admin uji) |
+| `node skrip/uji-browser.mjs` | Uji browser alur pelanggan & tamu (butuh `npm install`, Chromium Playwright, dan server berjalan) |
+| `node skrip/uji-browser-admin.mjs` | Uji browser alur admin (butuh server berjalan dengan akun admin uji dan data hasil `uji-browser`) |
+| `node skrip/uji-aksesibilitas.mjs` | Audit aksesibilitas axe-core WCAG 2.1 A/AA + uji perangkap fokus dialog (butuh server berjalan + akun admin uji) |
 | `node skrip/tangkap-layar.mjs` | Tangkapan layar beranda, galeri, masuk (1440 & 375 px) ke `%TEMP%/undara-shots` |
 | `node skrip/tangkap-kerja.mjs` | Tangkapan layar editor, checkout, bayar, dashboard, admin, tamu (butuh akun admin uji) |
 
@@ -367,6 +409,9 @@ Tes otomatis (`tests/`):
 
 - `inti.test.js` — registrasi/sesi, isolasi data pelanggan, checkout, pembayaran sandbox & webhook.
 - `lanjutan.test.js` — RSVP tamu, undangan publik, admin (templat, paket, refund, rekap RSVP).
+- `moderasi.test.js` — paginasi ucapan publik, sembunyikan/tampilkan/hapus RSVP oleh pemilik & admin
+  (isolasi data), serta ganti templat undangan oleh admin termasuk riwayat perubahan dan
+  mempertahankan tema/gaya pilihan pelanggan.
 - `tampilan.test.js` — tema, gaya sampul, dan urutan/bagian pilihan pelanggan; gaya templat admin.
 - `unggahan.test.js` — unggah foto (izin, jenis dari isi berkas, batas 5 MB, penyajian `/unggahan/`,
   path traversal, penerimaan alamat unggahan di galeri, pembuangan metadata EXIF/XMP/IPTC/teks pada
@@ -387,8 +432,9 @@ Tes otomatis (`tests/`):
 
 Catatan: `statis.test.js` dan `e2e.test.js` memakai `dist/`, jadi jalankan `npm run build` sebelum
 `npm test` agar keduanya aktif. Migrasi rollback ada di `server/migrasi/*.down.sql` (menghapus data;
-hanya untuk pengembangan). CI (`.github/workflows/ci.yml`) menjalankan `npm ci`, `npm run build`, dan
-`npm test` di Node 24 untuk setiap push ke `main`/`master` dan pull request.
+hanya untuk pengembangan). CI (`.github/workflows/ci.yml`) menjalankan `npm ci`, `npm run build`,
+`npm test`, lalu uji browser Playwright dan audit aksesibilitas axe terhadap server sementara di Node
+24 untuk setiap push ke `main`/`master` dan pull request.
 
 ## Struktur folder
 
@@ -408,12 +454,12 @@ Undara/
 │   ├── keamanan.js, validasi.js, http.js, statis.js
 │   ├── layanan/            auth, email, notifikasi, undangan, pesanan, pembayaran, rsvp, csv, batas, unggahan
 │   ├── rute/               auth, publik, pelanggan, admin, pembayaran (webhook), unggahan
-│   └── migrasi/            001_awal.sql, 002_publik.sql, 003_tampilan.sql, 004_reset_sandi.sql (+ .down.sql)
+│   └── migrasi/            001_awal.sql, 002_publik.sql, 003_tampilan.sql, 004_reset_sandi.sql, 005_moderasi_ucapan.sql, 006_riwayat_templat.sql (+ .down.sql)
 ├── data/                   undara.db + unggahan/ + outbox/ + backup/ (diabaikan git)
 ├── public/                 Aset statis (favicon, gambar, musik, og-undara.jpg untuk pratinjau tautan)
 ├── tema/                   6 tema: kawung-marun, senja-ungu, daun-sage, biru-laut, terakota, malam-emas (+ _contoh)
 ├── tests/                  Tes node:test
-├── skrip/                  siapkan-db, admin-baru, migrasi-status, akun-demo, hapus-demo, backup, bersih-unggahan, uji-browser
+├── skrip/                  siapkan-db, admin-baru, migrasi-status, akun-demo, hapus-demo, backup, bersih-unggahan, uji-browser, uji-browser-admin, uji-aksesibilitas
 ├── docs/                   ARAH, DESAIN, RENCANA, DATABASE, DEPLOY
 ├── pelanggan/, rina-dimas/, templat/, public/   Undangan statis lama (tetap berfungsi)
 └── vite.config.js, package.json
@@ -429,8 +475,10 @@ Undara/
   oleh halaman Undara sendiri) dan `npm run build` sudah dijalankan setelah perubahan.
 - **Foto tidak tampil** — alamat harus lengkap `https://...`, dapat dibuka publik, dan jumlah foto
   berisi tidak melebihi batas paket.
-- **Tes browser gagal menemukan Playwright** — skrip uji browser memakai cache Playwright lokal
-  (bukan dependensi proyek); tes otomatis `npm test` tidak memerlukannya.
+- **Tes browser gagal menemukan Playwright/Chromium** — `playwright` dan `axe-core` sudah menjadi
+  devDependency (jalankan `npm install` lalu `npx playwright install chromium`, atau setel
+  `CHROMIUM_PATH`). Skrip uji browser mencari `node_modules/playwright-core` lebih dulu, lalu cache
+  Playwright lokal; tes `npm test` tidak memerlukannya.
 
 ## Catatan tentang folder `undangan/`
 
@@ -450,3 +498,5 @@ digabung (misalnya kebijakan refund atau nama templat), putuskan dulu sebelum di
 - Audit log admin, 2FA admin, dan halaman profil (ubah nama/email/hapus akun).
 - Halaman kebijakan privasi & syarat layanan sebelum dipakai publik.
 - Penjadwalan cron backup + pemantauan/log galat terpusat (log server saat ini ke konsol/journal).
+- Antrean moderasi ucapan terpusat & riwayat moderasi (siapa menyembunyikan/menghapus dan kapan),
+  serta uji aksesibilitas manual dengan pembaca layar.

@@ -7,7 +7,7 @@ import { bacaFitur, templatPublik, paketPublik } from './publik.js';
 import { GAYA_TEMPLAT } from '../layanan/undangan.js';
 import { pesananLengkap } from '../layanan/pesanan.js';
 import { refundOlehAdmin } from '../layanan/pembayaran.js';
-import { ringkasRsvp, daftarRsvp, semuaRsvp } from '../layanan/rsvp.js';
+import { ringkasRsvp, daftarRsvp, semuaRsvp, aturSembunyiRsvp, hapusRsvp } from '../layanan/rsvp.js';
 import { csvRsvp, kirimCsv } from '../layanan/csv.js';
 
 const POLA_KODE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -39,6 +39,20 @@ function opsiDaftar(query) {
   if (!Number.isFinite(halaman) || halaman < 1) halaman = 1;
   const status = String(query.get('status') || '').trim();
   return { q, halaman, batas, offset: (halaman - 1) * batas, status, paginasi: true };
+}
+
+/* Riwayat perubahan templat undangan oleh admin (terbaru dulu, maksimal `batas`). */
+function riwayatTemplat(db, undanganId, batas = 20) {
+  return db.prepare(`SELECT r.id, r.dibuat_pada,
+      r.templat_lama_id, tl.kode AS templat_lama_kode, tl.nama AS templat_lama_nama,
+      r.templat_baru_id, tb.kode AS templat_baru_kode, tb.nama AS templat_baru_nama,
+      u.nama AS diubah_oleh_nama, u.email AS diubah_oleh_email
+    FROM riwayat_templat r
+    LEFT JOIN templat tl ON tl.id = r.templat_lama_id
+    JOIN templat tb ON tb.id = r.templat_baru_id
+    LEFT JOIN pengguna u ON u.id = r.diubah_oleh
+    WHERE r.undangan_id = ?
+    ORDER BY r.dibuat_pada DESC, r.rowid DESC LIMIT ?`).all(undanganId, batas);
 }
 
 function posisiHalaman(opsi, total) {
@@ -255,7 +269,7 @@ export function daftarkanRute(router, { db, konteks }) {
     const sumber = `FROM undangan un JOIN pengguna u ON u.id = un.pengguna_id JOIN templat t ON t.id = un.templat_id ${klausa}`;
     const total = db.prepare(`SELECT COUNT(*) AS n ${sumber}`).get(...nilai).n;
     const posisi = posisiHalaman(opsi, total);
-    const daftar = db.prepare(`SELECT un.id, un.slug, un.status, un.judul, un.aktif_sampai, un.dibuat_pada, u.nama AS pengguna_nama, u.email AS pengguna_email, t.nama AS templat_nama
+    const daftar = db.prepare(`SELECT un.id, un.slug, un.status, un.judul, un.aktif_sampai, un.dibuat_pada, u.nama AS pengguna_nama, u.email AS pengguna_email, t.kode AS templat_kode, t.nama AS templat_nama
       ${sumber} ORDER BY un.dibuat_pada DESC, un.id DESC LIMIT ? OFFSET ?`).all(...nilai, opsi.batas, posisi.offset);
     return [200, { undangan: daftar, total, halaman: posisi.halaman, batas: opsi.batas, halaman_total: posisi.halaman_total }];
   });
@@ -273,6 +287,56 @@ export function daftarkanRute(router, { db, konteks }) {
     if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
     kirimCsv(res, `rsvp-${undangan.slug}.csv`, csvRsvp(semuaRsvp(db, undangan.id)));
     return null;
+  });
+
+  router.tambah('POST', '/app/api/admin/undangan/:id/rsvp/:rsvpId/sembunyikan', async (req, res, ctx) => {
+    wajibAdmin(ctx);
+    const undangan = db.prepare('SELECT id FROM undangan WHERE id = ?').get(ctx.params.id);
+    if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
+    const rsvp = aturSembunyiRsvp(db, undangan.id, ctx.params.rsvpId, ctx.body.sembunyikan);
+    return [200, { rsvp, ringkasan: ringkasRsvp(db, undangan.id) }];
+  });
+
+  router.tambah('DELETE', '/app/api/admin/undangan/:id/rsvp/:rsvpId', async (req, res, ctx) => {
+    wajibAdmin(ctx);
+    const undangan = db.prepare('SELECT id FROM undangan WHERE id = ?').get(ctx.params.id);
+    if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
+    hapusRsvp(db, undangan.id, ctx.params.rsvpId);
+    return [200, { ok: true, ringkasan: ringkasRsvp(db, undangan.id) }];
+  });
+
+  router.tambah('GET', '/app/api/admin/undangan/:id/templat/riwayat', async (req, res, ctx) => {
+    wajibAdmin(ctx);
+    const undangan = db.prepare('SELECT id FROM undangan WHERE id = ?').get(ctx.params.id);
+    if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
+    return [200, { riwayat: riwayatTemplat(db, undangan.id) }];
+  });
+
+  /* Admin boleh mengganti templat undangan (termasuk yang sudah aktif) tanpa mengubah slug.
+     Pilihan tema/gaya pelanggan di data.tampilan tetap dihormati; setiap perubahan dicatat di riwayat_templat. */
+  router.tambah('PUT', '/app/api/admin/undangan/:id/templat', async (req, res, ctx) => {
+    const admin = wajibAdmin(ctx);
+    const undangan = db.prepare('SELECT id, templat_id FROM undangan WHERE id = ?').get(ctx.params.id);
+    if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
+    const kode = String(ctx.body.templat_kode == null ? '' : ctx.body.templat_kode).trim().toLowerCase();
+    if (!kode || !POLA_KODE.test(kode) || kode.includes('--')) {
+      throw new HttpError(422, 'Templat tidak valid.', { kolom: 'templat_kode' });
+    }
+    const templat = db.prepare('SELECT id, kode, nama FROM templat WHERE kode = ?').get(kode);
+    if (!templat) throw new HttpError(422, 'Templat tidak ditemukan.', { kolom: 'templat_kode' });
+    if (undangan.templat_id !== templat.id) {
+      const waktu = sekarang();
+      transaksi(db, () => {
+        db.prepare(`INSERT INTO riwayat_templat (id, undangan_id, templat_lama_id, templat_baru_id, diubah_oleh, dibuat_pada)
+          VALUES (?, ?, ?, ?, ?, ?)`).run(idBaru('rwt_'), undangan.id, undangan.templat_id || null, templat.id, admin.id, waktu);
+        db.prepare('UPDATE undangan SET templat_id = ?, diubah_pada = ? WHERE id = ?').run(templat.id, waktu, undangan.id);
+      });
+    }
+    return [200, {
+      undangan: db.prepare(`SELECT un.id, un.slug, un.judul, un.status, t.id AS templat_id, t.kode AS templat_kode, t.nama AS templat_nama
+        FROM undangan un JOIN templat t ON t.id = un.templat_id WHERE un.id = ?`).get(undangan.id),
+      riwayat: riwayatTemplat(db, undangan.id),
+    }];
   });
 
   // ---------- Akun admin ----------

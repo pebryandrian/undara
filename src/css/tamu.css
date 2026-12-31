@@ -33,6 +33,15 @@
 .daftar-ucapan p { margin: 0; color: var(--gading); overflow-wrap: anywhere; }
 .daftar-ucapan .kosong-ucapan { border-top: 0; color: var(--redup); font-size: 14px; }
 .ucapan-tanda { display: inline-block; border: 1px solid var(--emas-33); padding: 1px 7px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--emas); }
+.daftar-ucapan { margin-bottom: 4px; }
+.tombol-ucapan-lagi {
+  display: block; width: 100%; margin: 14px 0 4px; padding: 11px 16px;
+  font-family: var(--huruf-isi); font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--emas); background: transparent; border: 1px solid var(--emas-33); cursor: pointer;
+}
+.tombol-ucapan-lagi:hover { border-color: var(--emas); }
+.tombol-ucapan-lagi:focus-visible { outline: 2px solid var(--emas); outline-offset: 3px; }
+.tombol-ucapan-lagi:disabled { opacity: .6; cursor: progress; }
 
 /* Tombol bagikan di penutup undangan tamu */
 .penutup { padding-block: 56px 28px; }

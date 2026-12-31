@@ -249,7 +249,55 @@ async function mulaiTamu() {
   // Ringkasan & ucapan tamu diperbarui setelah RSVP baru terkirim
   const ringkasanEl = h('div', { class: 'ringkasan-tamu', 'aria-live': 'polite' });
   const daftarEl = h('ul', { class: 'daftar-ucapan' });
+  const galatUcapan = h('p', { class: 'galat-tamu', role: 'alert', hidden: true });
+  const tombolUcapan = h('button', { type: 'button', class: 'tombol-ucapan-lagi', id: 'muat-ucapan', hidden: true }, 'Lihat semua ucapan');
+  const UCAPAN_BATAS = 5;
   let ucapanKini = (muatan.ucapan || []).slice();
+  let ucapanTotal = Number.isFinite(Number(muatan.ucapan_total)) ? Number(muatan.ucapan_total) : ucapanKini.length;
+  let memuatUcapan = false;
+
+  function perbaruiTombolUcapan() {
+    const sisa = Math.max(0, ucapanTotal - ucapanKini.length);
+    tombolUcapan.hidden = sisa <= 0;
+    if (sisa > 0) {
+      tombolUcapan.textContent = ucapanKini.length === 0 || sisa === ucapanTotal
+        ? `Lihat semua ucapan (${ucapanTotal})`
+        : `Tampilkan lebih banyak (${sisa} lagi)`;
+    }
+  }
+
+  async function muatUcapanLagi() {
+    if (memuatUcapan) return;
+    memuatUcapan = true;
+    galatUcapan.hidden = true;
+    tombolUcapan.disabled = true;
+    tombolUcapan.setAttribute('aria-busy', 'true');
+    tombolUcapan.textContent = 'Memuat ucapan…';
+    const halaman = Math.max(1, Math.floor(ucapanKini.length / UCAPAN_BATAS) + 1);
+    try {
+      const res = await fetch(`/app/api/undangan/${encodeURIComponent(slug)}/ucapan?halaman=${halaman}&batas=${UCAPAN_BATAS}`, { headers: { Accept: 'application/json' } });
+      let data = null;
+      try { data = await res.json(); } catch { data = null; }
+      if (!res.ok || !data) throw new Error((data && data.galat) || 'Ucapan belum bisa dimuat. Coba lagi.');
+      const ada = new Set(ucapanKini.map((u) => u.id));
+      for (const u of data.ucapan || []) {
+        if (!u || ada.has(u.id)) continue;
+        ucapanKini.push(u);
+        ada.add(u.id);
+      }
+      if (Number.isFinite(Number(data.total))) ucapanTotal = Number(data.total);
+      gambarUcapan(ucapanKini);
+    } catch (err) {
+      galatUcapan.textContent = (err && err.message) || 'Ucapan belum bisa dimuat. Coba lagi.';
+      galatUcapan.hidden = false;
+    } finally {
+      memuatUcapan = false;
+      tombolUcapan.disabled = false;
+      tombolUcapan.removeAttribute('aria-busy');
+      perbaruiTombolUcapan();
+    }
+  }
+  tombolUcapan.addEventListener('click', muatUcapanLagi);
 
   function gambarRingkasan(ringkasan) {
     ringkasanEl.replaceChildren(
@@ -262,6 +310,7 @@ async function mulaiTamu() {
     daftarEl.replaceChildren();
     if (!daftar || !daftar.length) {
       daftarEl.append(h('li', { class: 'kosong-ucapan' }, 'Belum ada ucapan. Jadilah yang pertama mengirim doa untuk mempelai.'));
+      perbaruiTombolUcapan();
       return;
     }
     for (const u of daftar) {
@@ -273,6 +322,7 @@ async function mulaiTamu() {
         u.ucapan ? h('p', null, u.ucapan) : null
       ));
     }
+    perbaruiTombolUcapan();
   }
   gambarRingkasan(muatan.ringkasan || { hadir: 0, total_tamu: 0, tidak_hadir: 0 });
   gambarUcapan(ucapanKini);
@@ -300,7 +350,8 @@ async function mulaiTamu() {
       saatSukses: (hasil) => {
         gambarRingkasan(hasil.ringkasan);
         if (hasil.rsvp) {
-          ucapanKini = [{ ...hasil.rsvp }, ...ucapanKini].slice(0, 30);
+          ucapanKini = [{ ...hasil.rsvp }, ...ucapanKini];
+          ucapanTotal += 1;
           gambarUcapan(ucapanKini);
         }
       },
@@ -313,7 +364,9 @@ async function mulaiTamu() {
     ringkasanEl,
     rsvp.el,
     h('h3', { style: 'margin-top: 40px' }, 'Ucapan & Doa'),
-    daftarEl
+    daftarEl,
+    galatUcapan,
+    tombolUcapan
   );
 
   const konten = susunKonten(data, {

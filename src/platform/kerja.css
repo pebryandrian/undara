@@ -299,6 +299,8 @@
 .pager-info { font-size: 12.5px; color: var(--teks-redup); }
 .pager-tombol { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .form-akun { max-width: 520px; }
+.baris-tersembunyi { background: rgba(18, 8, 10, .035); }
+.baris-tersembunyi td:not(:last-child) { color: var(--teks-redup); }
 
 @media (prefers-reduced-motion: reduce) {
   .dialog-cadangan, .dialog-kotak, .bagian-form-isi, .bayar-sukses .tanda-sukses, .paket-pilih input:checked + .paket-pilih-isi .tanda-pilih::after { animation: none; }

@@ -2,7 +2,9 @@
 
 Mesin: SQLite (`node:sqlite`, bawaan Node 22.5+), berkas `data/undara.db` (diabaikan git).
 Migrasi: berkas `server/migrasi/NNN_nama.sql`, dijalankan berurutan dan dicatat di tabel
-`migrasi`. Setiap migrasi punya pasangan `NNN_nama.down.sql` untuk rollback manual.
+`migrasi`. Setiap migrasi punya pasangan `NNN_nama.down.sql` untuk rollback manual. Daftar saat ini:
+`001_awal`, `002_publik`, `003_tampilan`, `004_reset_sandi`, `005_moderasi_ucapan`,
+`006_riwayat_templat`.
 
 ## Konvensi
 - **Uang**: integer rupiah (tanpa sen, tanpa float). `999999` = Rp999.999.
@@ -193,9 +195,25 @@ Indeks: `pembayaran(pesanan_id)`. Satu pesanan bisa punya beberapa percobaan bay
 | jumlah_tamu | INTEGER | NOT NULL, CHECK (0–10); 0 bila tidak hadir |
 | ucapan | TEXT | NULL (maks 500) |
 | alamat_ip_hash | TEXT | NOT NULL — hash untuk rate limit, bukan IP mentah |
+| disembunyikan | INTEGER | NOT NULL, DEFAULT 0, CHECK (`0`, `1`) — 1 = ucapan/RSVP disembunyikan dari halaman tamu (migrasi `005_moderasi_ucapan.sql`) |
 | dibuat_pada | TEXT | NOT NULL |
 
-Indeks: `rsvp(undangan_id, dibuat_pada)`.
+Indeks: `rsvp(undangan_id, dibuat_pada)`. Ucapan publik & berhalaman hanya membaca baris
+`disembunyikan = 0`; daftar pemilik/admin membaca semua baris dengan penanda `disembunyikan`.
+
+### `riwayat_templat`
+Dicatat oleh admin saat mengganti templat undangan (migrasi `006_riwayat_templat.sql`).
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK |
+| undangan_id | TEXT | NOT NULL, FK `undangan(id)` ON DELETE CASCADE |
+| templat_lama_id | TEXT | NULL, FK `templat(id)` |
+| templat_baru_id | TEXT | NOT NULL, FK `templat(id)` |
+| diubah_oleh | TEXT | NULL, FK `pengguna(id)` (admin yang mengubah) |
+| dibuat_pada | TEXT | NOT NULL |
+
+Indeks: `riwayat_templat(undangan_id, dibuat_pada)`. Riwayat ikut terhapus bila undangan dihapus;
+mengganti ke templat yang sama tidak menambah baris.
 
 ### `percobaan` (rate limit)
 | Kolom | Tipe | Aturan |

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const kandidat = [
+  path.join(process.cwd(), 'node_modules', 'playwright-core'),
   path.join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx', '705bc6b22212b352', 'node_modules', 'playwright-core'),
   path.join(process.env.APPDATA || '', 'npm', 'node_modules', 'playwright-core'),
 ];
@@ -89,6 +90,94 @@ try {
     await p.waitForSelector('.dialog-kotak', { state: 'detached' });
     await p.waitForTimeout(500);
     cek('refund diproses dan status berubah', /Dana dikembalikan/.test(await p.locator('#admin-isi table').innerText()));
+  }
+  // Undangan: moderasi ucapan & ganti templat undangan aktif lewat dialog
+  await p.locator('#tab-undangan').click();
+  await p.waitForSelector('#admin-isi table');
+  const barisUndangan = p.locator('#admin-isi tbody tr', { hasText: '/u/uji-browser-' }).first();
+  const teksBarisUndangan = await barisUndangan.innerText().catch(() => '');
+  const slugUji = (teksBarisUndangan.match(/\/u\/(uji-browser-[a-z0-9]+)/) || [])[1] || '';
+  cek('daftar undangan admin memuat undangan uji-browser', !!slugUji, slugUji);
+  if (slugUji) {
+    const undanganIdUji = await barisUndangan.locator('[data-lihat-rsvp]').getAttribute('data-lihat-rsvp');
+    const rekapAwal = await (await p.request.get(`${DASAR}/app/api/admin/undangan/${undanganIdUji}/rsvp`)).json();
+    const totalAwal = rekapAwal.ringkasan.total;
+    await barisUndangan.locator('[data-lihat-rsvp]').click();
+    await p.waitForSelector('.dialog-kotak');
+    const dialogRsvp = p.locator('.dialog-kotak');
+    cek('dialog RSVP admin memuat aksi Sembunyikan & Hapus',
+      /Sembunyikan/.test(await dialogRsvp.innerText()) && /Hapus/.test(await dialogRsvp.innerText()));
+    await dialogRsvp.locator('li', { hasText: 'Budi Santoso' }).locator('[data-sembunyi-rsvp-admin]').click();
+    await p.waitForFunction(() => {
+      const li = [...document.querySelectorAll('.dialog-kotak li')].find((el) => el.innerText.includes('Budi Santoso'));
+      return !!(li && /Disembunyikan/.test(li.innerText) && /Tampilkan/.test(li.innerText));
+    }, null, { timeout: 8000 }).catch(() => {});
+    const rekapSembunyi = await (await p.request.get(`${DASAR}/app/api/admin/undangan/${undanganIdUji}/rsvp`)).json();
+    const budiSembunyi = rekapSembunyi.daftar.find((x) => x.nama === 'Budi Santoso');
+    cek('admin menyembunyikan ucapan tamu dari dialog RSVP',
+      rekapSembunyi.ringkasan.disembunyikan === 1 && budiSembunyi && budiSembunyi.disembunyikan === true,
+      `disembunyikan=${rekapSembunyi.ringkasan.disembunyikan}`);
+    await dialogRsvp.locator('li', { hasText: 'Budi Santoso' }).locator('[data-sembunyi-rsvp-admin]').click();
+    await p.waitForFunction(() => {
+      const li = [...document.querySelectorAll('.dialog-kotak li')].find((el) => el.innerText.includes('Budi Santoso'));
+      return !!(li && !/Disembunyikan/.test(li.innerText));
+    }, null, { timeout: 8000 }).catch(() => {});
+    const rekapTampil = await (await p.request.get(`${DASAR}/app/api/admin/undangan/${undanganIdUji}/rsvp`)).json();
+    cek('admin menampilkan kembali ucapan yang disembunyikan',
+      rekapTampil.ringkasan.disembunyikan === 0 && rekapTampil.daftar.find((x) => x.nama === 'Budi Santoso').disembunyikan === false);
+    await dialogRsvp.locator('li', { hasText: 'Tamu Tambahan 2' }).locator('[data-hapus-rsvp-admin]').click();
+    await p.waitForFunction(() => /Hapus RSVP tamu\?/.test(document.querySelector('.dialog-kotak')?.innerText || ''), null, { timeout: 8000 }).catch(() => {});
+    cek('admin mendapat dialog konfirmasi sebelum menghapus RSVP', /Hapus RSVP tamu\?/i.test(await p.locator('.dialog-kotak').innerText()));
+    await p.locator('.dialog-kotak .tombol-bahaya').click();
+    await p.waitForFunction(() => {
+      const dlg = document.querySelector('.dialog-kotak');
+      return !!(dlg && /Rekap RSVP/.test(dlg.innerText) && !/Tamu Tambahan 2/.test(dlg.innerText));
+    }, null, { timeout: 8000 }).catch(() => {});
+    const rekapHapus = await (await p.request.get(`${DASAR}/app/api/admin/undangan/${undanganIdUji}/rsvp`)).json();
+    cek('admin menghapus RSVP dari dialog RSVP',
+      rekapHapus.ringkasan.total === totalAwal - 1 && !rekapHapus.daftar.some((x) => x.nama === 'Tamu Tambahan 2') && !/Tamu Tambahan 2/.test(await p.locator('.dialog-kotak').innerText()),
+      `total=${rekapHapus.ringkasan.total}/${totalAwal}`);
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('.dialog-cadangan', { state: 'detached' });
+    cek('Escape menutup dialog dan fokus kembali ke tombol pemicu',
+      await p.evaluate(() => !!(document.activeElement && document.activeElement.hasAttribute('data-lihat-rsvp'))));
+
+    // Ganti templat undangan aktif ke templat yang berbeda dari templat saat ini
+    const daftarSebelum = await (await p.request.get(`${DASAR}/app/api/admin/undangan?q=${encodeURIComponent(slugUji)}`)).json();
+    const barisSebelum = (daftarSebelum.undangan || []).find((u) => u.id === undanganIdUji);
+    const templatLama = { kode: barisSebelum.templat_kode, nama: barisSebelum.templat_nama };
+    const templatBaru = templatLama.kode === 'senja-ungu'
+      ? { kode: 'kawung-marun', nama: 'Kawung Marun' }
+      : { kode: 'senja-ungu', nama: 'Senja Ungu' };
+    await barisUndangan.locator('[data-ganti-templat]').click();
+    await p.waitForSelector('.dialog-kotak');
+    const jumlahPilihanTemplat = await p.locator('#ganti-templat-pilih option').count();
+    cek('dialog ganti templat menawarkan semua templat', /Ganti templat undangan/i.test(await p.locator('.dialog-kotak').innerText()) && jumlahPilihanTemplat >= 6, `opsi=${jumlahPilihanTemplat}`);
+    await p.selectOption('#ganti-templat-pilih', templatBaru.kode);
+    await p.locator('.dialog-kotak .tombol', { hasText: 'Ganti templat' }).click();
+    await p.waitForSelector('.dialog-cadangan', { state: 'detached' });
+    await p.waitForFunction(({ s, nama }) => {
+      const row = [...document.querySelectorAll('#admin-isi tbody tr')].find((tr) => tr.innerText.includes('/u/' + s));
+      return !!(row && row.innerText.includes(nama));
+    }, { s: slugUji, nama: templatBaru.nama }, { timeout: 8000 }).catch(() => {});
+    cek('admin mengganti templat undangan dan tabel diperbarui',
+      (await p.locator('#admin-isi tbody tr', { hasText: '/u/' + slugUji }).innerText()).includes(templatBaru.nama),
+      `${templatLama.nama} -> ${templatBaru.nama}`);
+    const daftarSetelah = await (await p.request.get(`${DASAR}/app/api/admin/undangan?q=${encodeURIComponent(slugUji)}`)).json();
+    const barisSetelah = (daftarSetelah.undangan || []).find((u) => u.id === undanganIdUji);
+    cek('ganti templat tersimpan dan slug undangan tidak berubah',
+      !!barisSetelah && barisSetelah.templat_kode === templatBaru.kode && barisSetelah.slug === slugUji,
+      barisSetelah ? `${barisSetelah.templat_kode} | ${barisSetelah.slug}` : 'tidak ditemukan');
+
+    // Riwayat perubahan templat tampil saat dialog dibuka kembali
+    await p.locator('#admin-isi tbody tr', { hasText: '/u/' + slugUji }).locator('[data-ganti-templat]').click();
+    await p.waitForSelector('.dialog-kotak #riwayat-templat');
+    const teksRiwayat = await p.locator('.dialog-kotak #riwayat-templat').innerText();
+    cek('dialog ganti templat menampilkan riwayat perubahan',
+      teksRiwayat.includes(templatLama.nama) && teksRiwayat.includes(templatBaru.nama) && /Admin/.test(teksRiwayat),
+      teksRiwayat.replace(/\s+/g, ' ').slice(0, 80));
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('.dialog-cadangan', { state: 'detached' });
   }
   await p.screenshot({ path: path.join(OUT, 'admin-pesanan.png') });
   await p.locator('#tab-templat').click();

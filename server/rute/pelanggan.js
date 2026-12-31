@@ -10,7 +10,7 @@ import {
   buatPesanan, batalkanPesanan, daftarPesananMilik, kedaluwarsakanPesanan, hitungFotoTerisi, hapusUndanganMilik,
 } from '../layanan/pesanan.js';
 import { buatPembayaranSandbox, ambilPembayaran, payloadWebhook, prosesWebhook } from '../layanan/pembayaran.js';
-import { ringkasRsvp, daftarRsvp, semuaRsvp } from '../layanan/rsvp.js';
+import { ringkasRsvp, daftarRsvp, semuaRsvp, aturSembunyiRsvp, hapusRsvp } from '../layanan/rsvp.js';
 import { csvRsvp, kirimCsv } from '../layanan/csv.js';
 import { kirimNotifikasiUndanganAktif } from '../layanan/notifikasi.js';
 import { kedaluwarsakanUndangan, bacaFitur } from './publik.js';
@@ -132,6 +132,20 @@ export function daftarkanRute(router, { db, konteks }) {
     const undangan = ambilUndanganMilik(db, pengguna.id, ctx.params.id);
     kirimCsv(res, `rsvp-${undangan.slug}.csv`, csvRsvp(semuaRsvp(db, undangan.id)));
     return null;
+  });
+
+  router.tambah('POST', '/app/api/undangan/:id/rsvp/:rsvpId/sembunyikan', async (req, res, ctx) => {
+    const pengguna = WAJIB_PELANGGAN(ctx);
+    const undangan = ambilUndanganMilik(db, pengguna.id, ctx.params.id);
+    const rsvp = aturSembunyiRsvp(db, undangan.id, ctx.params.rsvpId, ctx.body.sembunyikan);
+    return [200, { rsvp, ringkasan: ringkasRsvp(db, undangan.id) }];
+  });
+
+  router.tambah('DELETE', '/app/api/undangan/:id/rsvp/:rsvpId', async (req, res, ctx) => {
+    const pengguna = WAJIB_PELANGGAN(ctx);
+    const undangan = ambilUndanganMilik(db, pengguna.id, ctx.params.id);
+    hapusRsvp(db, undangan.id, ctx.params.rsvpId);
+    return [200, { ok: true, ringkasan: ringkasRsvp(db, undangan.id) }];
   });
 
   // ---------- Checkout & pesanan ----------

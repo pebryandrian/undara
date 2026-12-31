@@ -171,6 +171,28 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
   berupa teks polos di terminal (tidak ada halaman UI baru). Metadata foto dibuang di server sebelum
   disimpan; tidak ada perubahan tampilan editor/undangan.
 
+## Moderasi ucapan, paginasi & ganti templat (batch 4)
+
+- **Halaman tamu — ucapan berhalaman**: bagian *Ucapan & Doa* menampilkan 5 ucapan terbaru. Bila ada
+  lebih banyak, muncul tombol `.tombol-ucapan-lagi` (`#muat-ucapan`) selebar kolom dengan garis emas
+  tipis dan latar transparan, berlabel `Tampilkan lebih banyak (N lagi)`; saat memuat menjadi
+  `Memuat ucapan…` dan nonaktif (`aria-busy`). Setelah semua termuat tombol disembunyikan. Galat
+  memuat tampil di `.galat-tamu` tepat di bawah daftar.
+- **Dashboard pelanggan — panel RSVP**: tabel mendapat kolom **Aksi** berisi tombol kecil
+  `Sembunyikan`/`Tampilkan` (`.tombol-garis.tombol-kecil`) dan `Hapus` (`.tombol-bahaya.tombol-kecil`)
+  dengan `aria-label` menyebut nama tamu. Baris tersembunyi memakai `.baris-tersembunyi` (latar &
+  teks lebih redup) plus lencana `Disembunyikan`; ringkasan panel menampilkan `N disembunyikan`.
+  Menghapus membuka dialog konfirmasi umum `bukaKonfirmasi` (`role="alertdialog"`, fokus awal di
+  **Batal**, galat server di dalam dialog) dan menyegarkan panel tanpa memuat ulang halaman.
+- **Admin — dialog Rekap RSVP & ganti templat**: setiap baris RSVP punya tombol moderasi yang sama
+  (tanpa memuat ulang halaman); hapus selalu lewat dialog konfirmasi lalu kembali ke Rekap RSVP.
+  Tab *Undangan & RSVP* menambah tombol **Ganti templat** yang membuka dialog berisi `<select>`
+  templat (termasuk nonaktif), penjelasan bahwa tema/gaya pelanggan tidak diubah, dan daftar
+  **Riwayat perubahan templat** (`#riwayat-templat`, terbaru di atas: templat lama → baru, tanggal,
+  admin). Dialog memakai `perangkapFokus` bersama (`src/platform/ui.js`): Tab/Shift+Tab berputar di
+  dalam `.dialog-kotak`, Escape/klik latar menutup, dan fokus kembali ke tombol pemicu.
+- Tidak ada animasi baru; warna/lencana memakai token yang sudah ada.
+
 ## Gerak (semua hormat `prefers-reduced-motion`)
 - `src/platform/gerak.js`: gulir muncul (`data-reveal` = naik / `kiri` / `kanan` / `skala`),
   kepala situs `.tergulir`, paralaks ringan (`data-paralaks`), magnetik, tilt, angka naik
@@ -188,6 +210,13 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
 - Angka & centang di tabel harga punya `aria-label`; kartu melayang di hero `aria-hidden`.
 - Diuji tanpa scroll horizontal di 375, 390, 768, 1280, 1440 px (beranda, galeri, masuk,
   dashboard, editor, undangan tamu).
+- **Audit otomatis** — `node skrip/uji-aksesibilitas.mjs` menjalankan `axe-core` (tag `wcag2a`,
+  `wcag2aa`, `wcag21a`, `wcag21aa`) pada beranda, galeri, masuk, lupa kata sandi, halaman tamu
+  (sampul tertutup & terbuka), dashboard (termasuk panel RSVP), editor, admin, serta dialog RSVP dan
+  ganti templat admin. Skrip yang sama menguji perangkap fokus dialog (fokus awal di dalam, Tab &
+  Shift+Tab berputar, 12x Tab tidak keluar, Escape mengembalikan fokus ke tombol pemicu) pada dialog
+  hapus undangan dashboard, dialog RSVP admin, dan dialog ganti templat admin. Audit ini ikut
+  berjalan di CI bersama uji browser Playwright.
 
 ## Aturan copy
 - Bahasa pengguna ("kamu"), tombol memakai kata kerja ("Buat undangan", "Lanjut ke pembayaran",

@@ -144,7 +144,9 @@ npm run migrasi:status
 
 ## Checklist go-live
 
-- [ ] `npm ci && npm run build` sukses; `npm test` hijau (120 tes).
+- [ ] `npm ci && npm run build` sukses; `npm test` hijau (129 tes).
+- [ ] CI hijau: build, 129 tes, uji browser Playwright, dan audit aksesibilitas axe (`uji-aksesibilitas.mjs`).
+- [ ] Migrasi `005_moderasi_ucapan.sql` dan `006_riwayat_templat.sql` diterapkan otomatis saat server mulai (cek `npm run migrasi:status`).
 - [ ] Variabel produksi terisi (DB, unggahan, outbox, backup, `UNDARA_AMAN=1`, `UNDARA_URL_PUBLIK`, rahasia acak).
 - [ ] `UNDARA_MODE_DEV` kosong.
 - [ ] HTTPS + reverse proxy aktif; `/app/api/kesehatan` 200; unggahan 5 MB berhasil.

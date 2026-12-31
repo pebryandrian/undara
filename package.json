@@ -22,6 +22,8 @@
     "pelanggan:baru": "node skrip/pelanggan-baru.mjs"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
+    "playwright": "^1.65.2",
     "vite": "^8.4.6"
   }
 }

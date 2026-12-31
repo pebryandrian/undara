@@ -1,6 +1,6 @@
 /* ===== ADMIN UNDARA: ringkasan, templat, paket, pesanan/pembayaran, undangan & RSVP ===== */
 import { api, penggunaSaatIni, wajibMasuk, GalatApi } from './api.js';
-import { h, rupiah, tanggalPanjang, tanggalPendek, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, bidang, aturGalatBidang, tombolSibuk, LABEL_STATUS } from './ui.js';
+import { h, rupiah, tanggalPanjang, tanggalPendek, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, bidang, aturGalatBidang, tombolSibuk, LABEL_STATUS, perangkapFokus } from './ui.js';
 import { pasangKepala } from './tata.js';
 import { mulaiGerak } from './gerak.js';
 import { panelGantiSandi } from './akun.js';
@@ -11,6 +11,8 @@ const BATAS_ADMIN = 10;
 const statePesanan = { q: '', halaman: 1, status: 'semua' };
 const stateUndangan = { q: '', halaman: 1 };
 let petaPesanan = new Map();
+let petaUndanganAdmin = new Map();
+let dialogAktif = null;
 
 const TAB = [
   { id: 'ringkasan', label: 'Ringkasan' },
@@ -22,24 +24,36 @@ const TAB = [
 
 const LABEL_GAYA = { kawung: 'Kawung (lengkung klasik)', polos: 'Polos (minimalis)', bingkai: 'Bingkai (klasik berbingkai)' };
 
-/* ---------- Dialog sederhana ---------- */
+/* ---------- Dialog sederhana (dengan perangkap fokus) ---------- */
 function bukaDialog({ judul, isi, aksi }) {
-  const lama = document.querySelector('.dialog-cadangan');
-  if (lama) lama.remove();
+  if (dialogAktif) dialogAktif.tutup();
+  else {
+    const lama = document.querySelector('.dialog-cadangan');
+    if (lama) lama.remove();
+  }
   const kotak = h('div', { class: 'dialog-kotak', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'judul-dialog' },
     h('h2', { id: 'judul-dialog' }, judul),
     isi,
     h('div', { class: 'dialog-aksi' }, ...(aksi || []))
   );
   const latar = h('div', { class: 'dialog-cadangan' }, kotak);
-  const tutup = () => { latar.remove(); document.removeEventListener('keydown', esc); };
+  const trap = perangkapFokus(kotak);
+  let dlg = null;
+  const tutup = () => {
+    latar.remove();
+    document.removeEventListener('keydown', esc);
+    trap.lepas();
+    if (dialogAktif === dlg) dialogAktif = null;
+  };
   const esc = (e) => { if (e.key === 'Escape') tutup(); };
   latar.addEventListener('click', (e) => { if (e.target === latar) tutup(); });
   document.addEventListener('keydown', esc);
   document.body.append(latar);
-  const fokus = kotak.querySelector('input, select, textarea, button');
-  if (fokus) fokus.focus();
-  return { tutup, kotak };
+  dlg = { tutup, kotak };
+  dialogAktif = dlg;
+  const fokusAwal = kotak.querySelector('input, select, textarea, button');
+  if (fokusAwal) fokusAwal.focus();
+  return dlg;
 }
 
 /* Formulir pencarian admin: kirim langsung saat Enter/tombol Cari, atau otomatis setelah berhenti mengetik. */
@@ -462,12 +476,13 @@ async function tabUndangan(wadah) {
     catch (err) { if (saya === urutan) hasil.replaceChildren(keadaanGalat(err.message)); return; }
     if (saya !== urutan) return;
     const daftar = data.undangan || [];
+    petaUndanganAdmin = new Map(daftar.map((u) => [u.id, u]));
     const total = Number(data.total) || 0;
     const halaman = data.halaman || 1;
     const halamanTotal = data.halaman_total || 1;
     hasil.replaceChildren(
       h('div', { class: 'panel' },
-        h('div', { class: 'panel-kepala' }, h('h2', null, `Undangan (${total})`), h('span', { class: 'kecil redup' }, 'Tekan Lihat RSVP untuk rekap kehadiran, ucapan & unduh CSV')),
+        h('div', { class: 'panel-kepala' }, h('h2', null, `Undangan (${total})`), h('span', { class: 'kecil redup' }, 'Lihat RSVP untuk moderasi ucapan & unduh CSV · Ganti templat untuk undangan aktif')),
         daftar.length ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
           h('thead', null, h('tr', null, h('th', null, 'Undangan'), h('th', null, 'Pelanggan'), h('th', null, 'Templat'), h('th', null, 'Status'), h('th', null, 'Aktif sampai'), h('th', null, 'Aksi'))),
           h('tbody', null, daftar.map((u) => h('tr', null,
@@ -477,6 +492,7 @@ async function tabUndangan(wadah) {
             h('td', null, lencana(u.status)),
             h('td', null, u.aktif_sampai ? tanggalPendek(u.aktif_sampai) : '—'),
             h('td', null, h('span', { class: 'sel-aksi' },
+              h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', dataset: { gantiTemplat: u.id }, 'aria-label': `Ganti templat undangan ${u.judul || u.slug}` }, 'Ganti templat'),
               h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', dataset: { lihatRsvp: u.id } }, 'Lihat RSVP')
             ))
           )))
@@ -489,23 +505,122 @@ async function tabUndangan(wadah) {
   await muat();
 }
 
-function bukaRsvp(undangan, ringkasan, daftar) {
-  const isi = h('div', null,
-    h('p', null, h('strong', null, `${ringkasan.hadir} tamu hadir`), ` · ${ringkasan.total_tamu} orang · ${ringkasan.tidak_hadir} mendoakan dari jauh · ${ringkasan.total} RSVP`),
-    daftar.length
-      ? h('ul', { class: 'daftar-pesanan-singkat', style: 'border: 1px solid var(--garis); border-radius: 4px; max-height: 50vh; overflow: auto' }, daftar.map((r) => h('li', null,
-        h('div', { style: 'text-align:left' },
-          h('strong', null, r.nama), ' ', h('span', { class: 'lencana lencana-' + r.kehadiran }, r.kehadiran === 'hadir' ? `Hadir · ${r.jumlah_tamu} orang` : 'Tidak hadir'),
-          r.ucapan ? h('div', { style: 'white-space: normal; margin-top: 4px; font-size: 14px' }, r.ucapan) : null,
-          h('div', { class: 'kecil redup' }, tanggalPanjang(r.dibuat_pada))
+async function bukaGantiTemplat(u) {
+  let data;
+  let riwayat = [];
+  try {
+    const [d, r] = await Promise.all([
+      api('/app/api/admin/templat'),
+      api(`/app/api/admin/undangan/${encodeURIComponent(u.id)}/templat/riwayat`),
+    ]);
+    data = d;
+    riwayat = r.riwayat || [];
+  } catch (err) { beritahu(err.message, { galat: true }); return; }
+  const daftarTemplat = data.templat || [];
+  const pilih = h('select', { id: 'ganti-templat-pilih', name: 'templat_kode' },
+    ...daftarTemplat.map((t) => h('option', { value: t.kode, selected: t.kode === u.templat_kode }, `${t.nama}${t.aktif ? '' : ' (nonaktif)'}`))
+  );
+  const daftarRiwayat = riwayat.length
+    ? h('ul', { class: 'daftar-pesanan-singkat', id: 'riwayat-templat', style: 'border: 1px solid var(--garis); border-radius: 4px; max-height: 26vh; overflow: auto; margin: 6px 0 0' },
+      riwayat.map((r) => h('li', null,
+        h('div', { style: 'text-align: left' },
+          h('div', null, `${r.templat_lama_nama || '—'} → ${r.templat_baru_nama}`),
+          h('div', { class: 'kecil redup' }, `${tanggalPendek(r.dibuat_pada)}${r.diubah_oleh_nama ? ` · ${r.diubah_oleh_nama}` : ''}`)
         )
       )))
+    : h('p', { class: 'kecil redup', id: 'riwayat-templat', style: 'margin: 6px 0 0' }, 'Belum ada riwayat perubahan templat untuk undangan ini.');
+  const isi = h('div', null,
+    h('p', null, 'Ganti templat untuk undangan ', h('strong', null, u.judul || u.slug), ' (', h('code', null, `/u/${u.slug}`), ')?'),
+    h('p', { class: 'kecil redup' }, 'Tema dan gaya yang sudah dipilih pelanggan di editor tetap dipertahankan. Undangan yang belum mengatur tema/gaya akan mengikuti templat baru. Alamat /u/ dan status undangan tidak berubah.'),
+    bidang({ id: 'ganti-templat-pilih', label: 'Templat baru', kendali: pilih }),
+    h('h3', { class: 'sub-judul' }, 'Riwayat perubahan templat'),
+    daftarRiwayat
+  );
+  const batal = h('button', { type: 'button', class: 'tombol tombol-garis' }, 'Batal');
+  const simpan = h('button', { type: 'button', class: 'tombol' }, 'Ganti templat');
+  const dlg = bukaDialog({ judul: 'Ganti templat undangan', isi, aksi: [batal, simpan] });
+  batal.addEventListener('click', dlg.tutup);
+  simpan.addEventListener('click', async () => {
+    tombolSibuk(simpan, true, 'Menyimpan…');
+    try {
+      await api(`/app/api/admin/undangan/${encodeURIComponent(u.id)}/templat`, { metode: 'PUT', body: { templat_kode: pilih.value } });
+      dlg.tutup();
+      beritahu('Templat undangan diganti.');
+      await tabUndangan(document.getElementById('admin-isi'));
+    } catch (err) {
+      beritahu(err.message, { galat: true });
+      tombolSibuk(simpan, false);
+    }
+  });
+}
+
+function bukaRsvp(undangan, ringkasan, daftar) {
+  const baris = (r) => h('li', { class: r.disembunyikan ? 'baris-tersembunyi' : null },
+    h('div', { style: 'text-align:left; flex: 1' },
+      h('strong', null, r.nama), ' ', h('span', { class: 'lencana lencana-' + r.kehadiran }, r.kehadiran === 'hadir' ? `Hadir · ${r.jumlah_tamu} orang` : 'Tidak hadir'),
+      r.disembunyikan ? h('span', { class: 'lencana lencana-draf', style: 'margin-left: 6px' }, 'Disembunyikan') : null,
+      r.ucapan ? h('div', { style: 'white-space: normal; margin-top: 4px; font-size: 14px' }, r.ucapan) : null,
+      h('div', { class: 'kecil redup' }, tanggalPanjang(r.dibuat_pada))
+    ),
+    h('span', { class: 'sel-aksi' },
+      h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', dataset: { sembunyiRsvpAdmin: r.id, sembunyikan: r.disembunyikan ? '0' : '1' } }, r.disembunyikan ? 'Tampilkan' : 'Sembunyikan'),
+      h('button', { type: 'button', class: 'tombol tombol-bahaya tombol-kecil', dataset: { hapusRsvpAdmin: r.id } }, 'Hapus')
+    )
+  );
+  const isi = h('div', null,
+    h('p', null, h('strong', null, `${ringkasan.hadir} tamu hadir`), ` · ${ringkasan.total_tamu} orang · ${ringkasan.tidak_hadir} mendoakan dari jauh · ${ringkasan.total} RSVP`),
+    ringkasan.disembunyikan ? h('p', { class: 'kecil redup' }, `${ringkasan.disembunyikan} RSVP disembunyikan dari halaman tamu.`) : null,
+    daftar.length
+      ? h('ul', { class: 'daftar-pesanan-singkat', style: 'border: 1px solid var(--garis); border-radius: 4px; max-height: 50vh; overflow: auto' }, daftar.map(baris))
       : h('p', { class: 'redup' }, 'Belum ada RSVP untuk undangan ini.')
   );
   const unduh = h('a', { class: 'tombol', href: `/app/api/admin/undangan/${encodeURIComponent(undangan.id)}/rsvp.csv`, download: '' }, 'Unduh CSV');
   const tutup = h('button', { type: 'button', class: 'tombol tombol-garis' }, 'Tutup');
   const dlg = bukaDialog({ judul: 'Rekap RSVP', isi, aksi: [unduh, tutup] });
   tutup.addEventListener('click', dlg.tutup);
+
+  async function muatUlangDialog() {
+    try {
+      const data = await api(`/app/api/admin/undangan/${encodeURIComponent(undangan.id)}/rsvp`);
+      bukaRsvp(data.undangan, data.ringkasan, data.daftar || []);
+    } catch (err) { beritahu(err.message, { galat: true }); }
+  }
+
+  dlg.kotak.addEventListener('click', async (e) => {
+    const sembunyi = e.target.closest('[data-sembunyi-rsvp-admin]');
+    if (sembunyi) {
+      const akanSembunyi = sembunyi.dataset.sembunyikan === '1';
+      tombolSibuk(sembunyi, true, 'Menyimpan…');
+      try {
+        await api(`/app/api/admin/undangan/${encodeURIComponent(undangan.id)}/rsvp/${encodeURIComponent(sembunyi.dataset.sembunyiRsvpAdmin)}/sembunyikan`, { metode: 'POST', body: { sembunyikan: akanSembunyi } });
+        beritahu(akanSembunyi ? 'Ucapan disembunyikan dari halaman tamu.' : 'Ucapan ditampilkan kembali di halaman tamu.');
+        await muatUlangDialog();
+      } catch (err) { beritahu(err.message, { galat: true }); tombolSibuk(sembunyi, false); }
+      return;
+    }
+    const hapus = e.target.closest('[data-hapus-rsvp-admin]');
+    if (hapus) {
+      const r = daftar.find((x) => x.id === hapus.dataset.hapusRsvpAdmin);
+      dlg.tutup();
+      const batal = h('button', { type: 'button', class: 'tombol tombol-garis' }, 'Batal');
+      const ya = h('button', { type: 'button', class: 'tombol tombol-bahaya' }, 'Hapus RSVP');
+      const konfirm = bukaDialog({
+        judul: 'Hapus RSVP tamu?',
+        isi: h('p', null, 'RSVP dari ', h('strong', null, (r && r.nama) || 'tamu'), ' akan dihapus permanen dan tidak lagi dihitung di rekap.'),
+        aksi: [batal, ya],
+      });
+      batal.addEventListener('click', () => { konfirm.tutup(); muatUlangDialog(); });
+      ya.addEventListener('click', async () => {
+        tombolSibuk(ya, true, 'Menghapus…');
+        try {
+          await api(`/app/api/admin/undangan/${encodeURIComponent(undangan.id)}/rsvp/${encodeURIComponent(hapus.dataset.hapusRsvpAdmin)}`, { metode: 'DELETE', body: {} });
+          konfirm.tutup();
+          beritahu('RSVP dihapus.');
+          await muatUlangDialog();
+        } catch (err) { beritahu(err.message, { galat: true }); tombolSibuk(ya, false); }
+      });
+    }
+  });
 }
 
 /* ---------- Kerangka tab ---------- */
@@ -566,6 +681,13 @@ async function mulai() {
         beritahu('Pesanan ditandai kedaluwarsa.');
         await tabPesanan(document.getElementById('admin-isi'));
       } catch (err) { beritahu(err.message, { galat: true }); tombolSibuk(k, false); }
+      return;
+    }
+    const g = e.target.closest('[data-ganti-templat]');
+    if (g) {
+      const u = petaUndanganAdmin.get(g.dataset.gantiTemplat);
+      if (u) await bukaGantiTemplat(u);
+      else beritahu('Undangan tidak ditemukan. Muat ulang tab Undangan.', { galat: true });
       return;
     }
     const v = e.target.closest('[data-lihat-rsvp]');

@@ -22,8 +22,9 @@ Status: ☐ belum · ◐ dikerjakan · ☑ selesai. Perbarui tanda saat langkah 
   dibagikan ke tamu bergantung pada `/u/<slug>`.
 - **Status pesanan & pembayaran** menjadi acuan aktivasi undangan dan refund.
 - **Kunci templat/tema setelah aktif**: `templat_id` dan `slug` undangan aktif tidak bisa diganti
-  lewat API pelanggan (tautan tamu tetap). Belum ada endpoint admin untuk mengganti templat
-  undangan yang sudah aktif; bila dibutuhkan, tambahkan sebagai keputusan terpisah.
+  lewat API pelanggan (tautan tamu tetap). Sejak batch 4 admin dapat mengganti templat undangan
+  (termasuk yang aktif) lewat `PUT /app/api/admin/undangan/:id/templat`; `slug`, status, dan
+  `data.tampilan` pilihan pelanggan dipertahankan.
 
 ## Iterasi desain (setelah tinjauan visual)
 - Arah visual diganti dari "artikel blog krem" ke kertas cetak warisan Nusantara: latar berbutir,
@@ -189,17 +190,62 @@ Status: ☐ belum · ◐ dikerjakan · ☑ selesai. Perbarui tanda saat langkah 
 - Batasan yang tetap ada: belum ada verifikasi email/pengingat kedaluwarsa, pemindaian malware foto,
   payment gateway nyata, audit log/2FA, halaman kebijakan privasi; backup perlu dijadwalkan operator.
 
+## Iterasi pengalaman tamu & moderasi (batch 4)
+- Permintaan: "gass" (batch 4: moderasi ucapan sembunyikan/hapus oleh pelanggan & admin, paginasi /
+  "Lihat semua" ucapan di halaman tamu, admin boleh ganti templat undangan aktif dengan konfirmasi &
+  riwayat, Playwright masuk CI + audit aksesibilitas axe & focus trap).
+- DB: `server/migrasi/005_moderasi_ucapan.sql` + `.down.sql` menambah
+  `rsvp.disembunyikan INTEGER NOT NULL DEFAULT 0 CHECK (disembunyikan IN (0, 1))`;
+  `server/migrasi/006_riwayat_templat.sql` + `.down.sql` menambah tabel `riwayat_templat`
+  (undangan, templat lama/baru, admin, waktu).
+- Server: `server/layanan/rsvp.js` (`ringkasRsvp` menyertakan `disembunyikan`, `daftarRsvp`/`semuaRsvp`
+  membaca kolom & boolean, `daftarUcapanPublik`, `ambilRsvp`, `aturSembunyiRsvp`, `hapusRsvp`);
+  `server/rute/publik.js` (`/publik` mengembalikan 5 ucapan terbaru + `ucapan_total`/`ucapan_batas`,
+  `GET /app/api/undangan/:slug/ucapan?halaman=&batas=`); `server/rute/pelanggan.js` &
+  `server/rute/admin.js` (endpoint `.../rsvp/:rsvpId/sembunyikan` & `DELETE .../rsvp/:rsvpId`,
+  `PUT /app/api/admin/undangan/:id/templat`, `GET /app/api/admin/undangan/:id/templat/riwayat`,
+  daftar undangan admin + `templat_kode`). Ucapan tersembunyi hilang dari publik tetapi tetap di
+  daftar pemilik/admin, rekap kehadiran, dan CSV; `ringkasan.disembunyikan` menghitungnya. Ganti
+  templat hanya mengubah `templat_id`/`diubah_pada`, mempertahankan `slug`, status, dan
+  `data.tampilan` pelanggan; perubahan dicatat di `riwayat_templat` (templat sama tidak menambah
+  riwayat).
+- Frontend: `perangkapFokus(kotak)` bersama di `src/platform/ui.js` (Tab/Shift+Tab berputar, Escape
+  menutup & fokus kembali ke pemicu) dipakai dialog admin dan `bukaKonfirmasi` umum di dashboard;
+  panel RSVP dashboard punya kolom **Aksi** (Sembunyikan/Tampilkan, Hapus) dan ringkasan
+  `N disembunyikan`; dialog Rekap RSVP admin punya moderasi + konfirmasi hapus; tab Undangan & RSVP
+  admin punya dialog **Ganti templat** dengan daftar riwayat perubahan; halaman tamu menampilkan 5
+  ucapan + tombol `#muat-ucapan` ("Tampilkan lebih banyak (N lagi)") yang memuat berhalaman dan
+  menggabungkan item berdasarkan `id`; CSS `.tombol-ucapan-lagi` (tamu) dan `.baris-tersembunyi`
+  (dashboard/admin).
+- Tes & CI: `tests/moderasi.test.js` (9 kasus: paginasi `/publik` & `/ucapan`, sembunyi/tampil/hapus
+  pemilik, isolasi pelanggan lain, moderasi admin, ganti templat + validasi/non-admin, riwayat
+  perubahan + akses admin, tema/gaya pelanggan dipertahankan) → total **129 tes / 21 suite**.
+  `skrip/uji-browser.mjs` **93/93** (+ paginasi ucapan tamu & moderasi pemilik),
+  `skrip/uji-browser-admin.mjs` **19/19** (+ moderasi admin, konfirmasi hapus, ganti templat,
+  riwayat, fokus kembali). Skrip baru `skrip/uji-aksesibilitas.mjs`: axe-core WCAG 2.1 A/AA pada 13
+  halaman/dialog + uji perangkap fokus 3 dialog → **24/24**. DevDependencies baru `playwright@1.65.2`
+  dan `axe-core@4.14.1`; skrip browser memprioritaskan `node_modules/playwright-core`.
+  `.github/workflows/ci.yml` memasang Chromium (`npx playwright install --with-deps chromium`) dan
+  menjalankan uji browser + aksesibilitas terhadap server sementara (DB/unggahan/outbox di folder
+  temp, `UNDARA_MODE_DEV=1`).
+- Batasan: belum ada antrean moderasi ucapan terpusat atau riwayat siapa menyembunyikan/menghapus
+  ucapan; ucapan tersembunyi tetap ikut ekspor CSV (kolom CSV tidak berubah); audit axe otomatis
+  bukan pengganti uji manual pembaca layar; riwayat ganti templat hanya terlihat oleh admin (tidak
+  ditampilkan ke pelanggan).
+
 ## Catatan verifikasi akhir
-- `npm test`: 120 lulus, 0 gagal, 19 suite (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS,
+- `npm test`: 129 lulus, 0 gagal, 21 suite (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS,
   unggahan foto + metadata/yatim, ekspor CSV & pencarian/paginasi, akun/reset/ganti sandi/hapus
-  undangan, email HTTP/notifikasi/backup/hapus demo, statis, E2E + Open Graph + gambar bawaan,
-  kontras UI + semua berkas tema, kode).
-- `node skrip/uji-browser.mjs`: 87/87 lulus; `node skrip/uji-browser-admin.mjs`: 8/8 lulus
-  (termasuk: 6 templat + 3 gaya di beranda, ganti tema/gaya & sembunyikan/pindah bagian di editor
-  langsung terlihat di pratinjau, halaman tamu memakai tema/gaya/urutan pilihan pelanggan, lencana
-  hero mengikuti suasana, panggung demo mengganti tema & gaya, unggah foto galeri, Open Graph,
-  tautan bagikan tamu, Unduh CSV RSVP, cari/pager/saringan admin, ganti sandi, lupa/reset sandi,
-  hapus undangan draf).
+  undangan, email HTTP/notifikasi/backup/hapus demo, moderasi ucapan & ganti templat + riwayat,
+  statis, E2E + Open Graph + gambar bawaan, kontras UI + semua berkas tema, kode).
+- `node skrip/uji-browser.mjs`: 93/93 lulus; `node skrip/uji-browser-admin.mjs`: 19/19 lulus;
+  `node skrip/uji-aksesibilitas.mjs`: 24/24 lulus (termasuk: 6 templat + 3 gaya di beranda, ganti
+  tema/gaya & sembunyikan/pindah bagian di editor langsung terlihat di pratinjau, halaman tamu memakai
+  tema/gaya/urutan pilihan pelanggan, paginasi ucapan & tombol Tampilkan lebih banyak, moderasi ucapan
+  pemilik & admin, ganti templat oleh admin + riwayat perubahan, lencana hero mengikuti suasana,
+  panggung demo mengganti tema & gaya, unggah foto galeri, Open Graph, tautan bagikan tamu, Unduh CSV
+  RSVP, cari/pager/saringan admin, ganti sandi, lupa/reset sandi, hapus undangan draf, axe WCAG 2.1
+  A/AA + perangkap fokus dialog).
 - Uji manual skrip CLI: `npm run backup` (snapshot + unggahan), `npm run bersih:unggahan -- --kering
   --umur 0`, `npm run demo:hapus` (tanpa `--ya` keluar 1; dengan `--ya` berjalan) pada database
   sementara.
