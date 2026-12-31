@@ -10,14 +10,15 @@ import { tandaTanganWebhook } from '../server/keamanan.js';
 export const RAHASIA = 'rahasia-tes-undara';
 export const RAHASIA_WEBHOOK = 'rahasia-webhook-tes';
 
-export async function mulaiUji({ adminEmail = 'admin@undara.test', adminSandi = 'sandi-admin-panjang-123' } = {}) {
+export async function mulaiUji({ adminEmail = 'admin@undara.test', adminSandi = 'sandi-admin-panjang-123', modeDev = false } = {}) {
   const db = bukaDb(':memory:');
   migrasi(db);
   seed(db, { adminEmail, adminSandi, adminNama: 'Admin Uji' });
   const folderUnggahan = fs.mkdtempSync(path.join(os.tmpdir(), 'undara-unggahan-'));
+  const folderOutbox = fs.mkdtempSync(path.join(os.tmpdir(), 'undara-outbox-'));
   const { server, aplikasi } = buatServer({
     db, rahasia: RAHASIA, rahasiaWebhook: RAHASIA_WEBHOOK,
-    folderStatis: 'tidak-ada-folder-statis', folderUnggahan,
+    folderStatis: 'tidak-ada-folder-statis', folderUnggahan, folderOutbox, modeDev,
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
@@ -61,10 +62,11 @@ export async function mulaiUji({ adminEmail = 'admin@undara.test', adminSandi = 
   }
 
   return {
-    db, server, aplikasi, dasar, minta, daftar, masuk, folderUnggahan,
+    db, server, aplikasi, dasar, minta, daftar, masuk, folderUnggahan, folderOutbox,
     tutup: async () => {
       await new Promise((r) => server.close(r));
       fs.rmSync(folderUnggahan, { recursive: true, force: true });
+      fs.rmSync(folderOutbox, { recursive: true, force: true });
     },
   };
 }

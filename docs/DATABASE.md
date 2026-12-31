@@ -9,7 +9,10 @@ Migrasi: berkas `server/migrasi/NNN_nama.sql`, dijalankan berurutan dan dicatat 
 - **Waktu**: teks ISO-8601 UTC (`2026-12-27T10:00:00.000Z`).
 - **Id**: teks acak 128-bit (hex) untuk entitas yang muncul di URL; angka autoincrement untuk
   tabel internal.
-- **Penghapusan**: baris yang dirujuk data keuangan tidak dihapus keras; pakai status.
+- **Penghapusan**: baris yang dirujuk data keuangan tidak dihapus keras; pakai status. Undangan
+  boleh dihapus pelanggan hanya bila belum pernah dibayar (tanpa pesanan `dibayar`/`dikembalikan`
+  atau pembayaran `berhasil`); RSVP (`ON DELETE CASCADE`) dan pesanan/pembayaran belum lunas ikut
+  dihapus dalam satu transaksi.
 - **Aturan ditegakkan di database**: PK, FK (`PRAGMA foreign_keys = ON`), UNIQUE, NOT NULL, CHECK.
 
 ## ERD (ringkas)
@@ -45,7 +48,20 @@ pengguna *───* paket (lewat pesanan)
 | dibuat_pada | TEXT | NOT NULL |
 
 Cookie `undara_sesi`: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` bila HTTPS. Masa berlaku 14 hari.
-Indeks: `sesi(pengguna_id)`, `sesi(kedaluwarsa_pada)`.
+Indeks: `sesi(pengguna_id)`, `sesi(kedaluwarsa_pada)`. Saat kata sandi direset/diganti, sesi lama
+dihapus (kecuali sesi saat ini untuk ganti sandi).
+
+### `reset_sandi`
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| id | TEXT | PK (hash SHA-256 dari token tautan reset; token asli tidak disimpan) |
+| pengguna_id | TEXT | NOT NULL, FK `pengguna(id)` ON DELETE CASCADE |
+| kedaluwarsa_pada | TEXT | NOT NULL (dibuat + 60 menit) |
+| dipakai_pada | TEXT | NULL — diisi saat token dipakai/dibatalkan |
+| dibuat_pada | TEXT | NOT NULL |
+
+Indeks: `reset_sandi(pengguna_id)`, `reset_sandi(kedaluwarsa_pada)`. Satu pengguna hanya punya satu
+token aktif (permintaan baru menghapus token lama); token sekali pakai.
 
 ### `templat`
 | Kolom | Tipe | Aturan |
@@ -102,7 +118,8 @@ Indeks: `undangan(pengguna_id)`, `undangan(templat_id)`, `undangan(status)`. Slu
 Bentuk `data` (sama dengan berkas `pelanggan/*.json` yang dipahami mesin undangan, ditambah
 `catatan`): `judul`, `deskripsi`, `mempelai.{wanita,pria}.{nama,panggilan,ortu}`,
 `acara.{tanggal,waktu,akad{label,jam},resepsi{label,jam},lokasi}`, `kalender[]`,
-`cerita[]`, `galeri[]` (maks 4, alamat `https://` saja di v1), `amplop.{bank,rekening,pemilik}`,
+`cerita[]`, `galeri[]` (maks 4, alamat `https://` atau `/unggahan/<32 hex>.jpg|png|webp`),
+`amplop.{bank,rekening,pemilik}`,
 `kontak.nomorWA`, dan `tampilan` (pilihan CMS pelanggan):
 
 - `tampilan.tema` — kode tema pilihan (`''` = ikut tema templat). Kode tak dikenal di server jatuh

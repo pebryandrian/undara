@@ -42,7 +42,7 @@ test('frontend platform tidak memakai innerHTML atau eval dengan data pengguna',
 });
 
 test('halaman HTML memuat stylesheet & skrip yang ada di disk', () => {
-  for (const nama of ['index.html', 'galeri.html', 'masuk.html', 'editor.html', 'checkout.html', 'bayar.html', 'dashboard.html', 'admin.html', 'u.html']) {
+  for (const nama of ['index.html', 'galeri.html', 'masuk.html', 'reset-sandi.html', 'editor.html', 'checkout.html', 'bayar.html', 'dashboard.html', 'admin.html', 'u.html']) {
     const isi = fs.readFileSync(path.join(AKAR, nama), 'utf8');
     for (const m of isi.matchAll(/(?:href|src)="(\/(?:src|favicon)[^"]+)"/g)) {
       const target = path.join(AKAR, m[1]);

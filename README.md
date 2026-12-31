@@ -73,6 +73,9 @@ dipakai di lingkungan publik.
 | `UNDARA_ADMIN_EMAIL`, `UNDARA_ADMIN_SANDI` | Admin awal saat `db:siap`/server pertama kali jalan | kosong |
 | `UNDARA_AMAN` | `1` = tambahkan atribut `Secure` pada cookie sesi (wajib di belakang HTTPS) | kosong |
 | `UNDARA_UNGGAHAN` | Folder penyimpanan foto unggahan pelanggan (disajikan di `/unggahan/<nama>`) | `data/unggahan` |
+| `UNDARA_OUTBOX` | Folder email keluar tahap awal (pengganti SMTP, berkas `.txt`) | `data/outbox` |
+| `UNDARA_MODE_DEV` | `1` = mode pengembangan: respons lupa sandi menyertakan tautan reset (jangan dipakai di produksi) | kosong (`npm run dev` menyetel `1`) |
+| `UNDARA_URL_PUBLIK` | Alamat asal publik untuk tautan email & Open Graph (mis. `https://undara.id`); bila kosong dari header `Host` | kosong |
 
 Jangan menaruh nilai rahasia di berkas yang ikut ter-commit. `.env` dan `data/` sudah masuk
 `.gitignore`.
@@ -87,7 +90,8 @@ npm run dev        # API (:3001) + Vite (:5173) sekaligus; buka http://localhost
 lain yang memakai :3000) dan Vite dev server di :5173 yang meneruskan `/app/api` ke :3001. Bila
 ingin terpisah, jalankan `npm run dev:api` (:3001, dengan `--watch`) dan `npm run dev:vite` di dua
 terminal — arah proxy bisa diubah lewat env `UNDARA_API`. Perubahan `src/` dan `*.html` langsung
-terlihat tanpa build ulang.
+terlihat tanpa build ulang. `npm run dev` juga menyetel `UNDARA_MODE_DEV=1` pada API: formulir
+**Lupa kata sandi** akan menampilkan tautan reset langsung (email keluar tersimpan di `data/outbox/`).
 
 Untuk menjalankan hasil build (`dist/`) gunakan `npm start` atau `npm run preview` (keduanya
 `node server/index.js`, port 3000). Catatan: di mode Vite, tautan undangan tamu `/u/<slug>` hanya
@@ -105,13 +109,14 @@ berfungsi lewat server Node (`npm start`); di Vite buka `/u.html?pratinjau=1` un
 | --- | --- |
 | `/` | Halaman jualan: hero gelap beranimasi dengan pratinjau hidup, pita warna tema, 6 templat ringkas, cara kerja, 2 kartu paket, panggung demo tema & gaya, FAQ |
 | `/galeri` | Galeri templat dengan saringan suasana dan pratinjau hidup di bingkai ponsel |
-| `/masuk` | Masuk & daftar akun (`?mode=daftar`) |
+| `/masuk` | Masuk & daftar akun (`?mode=daftar`), lupa kata sandi (`?mode=lupa`), info setelah reset (`?reset=1`) |
+| `/reset-sandi?token=<token>` | Halaman membuat kata sandi baru dari tautan reset yang dikirim ke email |
 | `/editor?templat=<kode>` | Membuat undangan draf dari templat lalu membuka editor |
 | `/editor?undangan=<id>` | Editor data acara + bagian Tampilan (tema, gaya, urutan/bagian) + pratinjau langsung; simpan otomatis |
 | `/checkout?undangan=<id>` | Pilih paket, ringkasan pesanan |
 | `/bayar?pesanan=<id>` | Tagihan & simulasi pembayaran sandbox (berhasil/gagal/kedaluwarsa), tautan aktif |
-| `/dashboard` | Undangan milik pengguna, status pesanan, `?undangan=<id>` membuka rekap RSVP + **Unduh CSV** |
-| `/admin` | Ringkasan, templat, paket & harga, pesanan & pembayaran (cari, saring status, paginasi, refund), undangan & RSVP (cari, paginasi, unduh CSV) |
+| `/dashboard` | Undangan milik pengguna, status pesanan, hapus undangan yang belum dibayar, `?undangan=<id>` membuka rekap RSVP + **Unduh CSV**, panel **Keamanan akun** (ganti kata sandi) |
+| `/admin` | Ringkasan + panel **Keamanan akun**, templat, paket & harga, pesanan & pembayaran (cari, saring status, paginasi, refund), undangan & RSVP (cari, paginasi, unduh CSV) |
 | `/u/<slug>?to=Nama` | Undangan tamu (tanpa akun) + formulir RSVP + tombol bagikan; HTML-nya disisipi meta Open Graph sesuai data undangan |
 | `/unggahan/<nama>` | Foto galeri hasil unggahan pelanggan (disajikan server dari `data/unggahan/`) |
 
@@ -190,6 +195,38 @@ memasangnya sebagai variabel CSS.
   `npm run build`, lalu `npm test`. Uji browser Playwright (`skrip/uji-browser*.mjs`) belum masuk CI
   karena membutuhkan Chromium lokal.
 
+## Akun & keamanan
+
+- **Lupa kata sandi** — `POST /app/api/auth/lupa-sandi` dengan `{ email }`. Jawaban selalu sama
+  (`Jika email terdaftar, tautan reset kata sandi sudah dikirim…`) baik email terdaftar maupun tidak
+  (anti-enumerasi). Untuk email terdaftar, server membuat token acak 256-bit, menyimpan **hash
+  SHA-256**-nya di tabel `reset_sandi` (berlaku 60 menit, sekali pakai; permintaan baru membatalkan
+  tautan lama), lalu mengirim email berisi tautan `/reset-sandi?token=…`.
+  - **Pengiriman email masih tahap outbox**: `server/layanan/email.js` menulis berkas `.txt`
+    (`Kepada`, `Subjek`, isi) ke `data/outbox/` (env `UNDARA_OUTBOX`); belum terhubung ke SMTP.
+    Sambungkan pengirim SMTP/penyedia email di fungsi `kirimEmail` tanpa mengubah pemanggil.
+  - Di mode pengembangan (`npm run dev` menyetel `UNDARA_MODE_DEV=1`) respons menyertakan
+    `pratinjau.tautan` dan halaman menampilkan tautan **Buka tautan reset** agar bisa dicoba tanpa
+    SMTP. Di produksi (`npm start`) tautan tidak pernah dikembalikan lewat API.
+  - Rate limit: 5 permintaan/jam per email + 20/jam per IP. Halaman `/masuk?mode=lupa` dan
+    `/reset-sandi` menangani formulir, validasi, tautan kedaluwarsa/tidak sah ("Minta tautan baru"),
+    dan sukses (mengarahkan ke `/masuk?reset=1`).
+- **Reset kata sandi** — `POST /app/api/auth/reset-sandi` dengan `{ token, sandi }`. Token tidak
+  valid/kedaluwarsa/terpakai dijawab `422` dengan pesan yang sama. Saat berhasil: kata sandi di-hash
+  ulang (`scrypt`), semua token reset pengguna dibatalkan, dan **semua sesi lama dikeluarkan**;
+  pengguna masuk lagi dengan kata sandi baru.
+- **Ganti kata sandi saat masuk** — `POST /app/api/auth/ganti-sandi` dengan
+  `{ sandi_lama, sandi_baru }` (wajib login; sandi baru minimal 8 karakter dan berbeda dari yang
+  lama; 5 percobaan salah/15 menit). Sesi saat ini dipertahankan, sesi di perangkat lain dikeluarkan,
+  dan token reset yang belum dipakai dibatalkan. Formulir tersedia di panel **Keamanan akun** pada
+  dashboard pelanggan dan tab Ringkasan admin (termasuk untuk akun admin demo).
+- **Hapus undangan** — `DELETE /app/api/undangan/:id` (hanya pemilik; pelanggan lain `404`). Hanya
+  undangan yang **belum pernah dibayar** (bukan `aktif`, tanpa pesanan `dibayar`/`dikembalikan` atau
+  pembayaran `berhasil`) yang bisa dihapus; undangan aktif/berbayar ditolak `409` agar catatan
+  keuangan tetap utuh. Penghapusan ikut membersihkan RSVP, pesanan, dan pembayaran yang belum lunas
+  dalam satu transaksi. Tombol **Hapus** + dialog konfirmasi ada di kartu undangan dashboard untuk
+  status `draf`, `menunggu_bayar`, dan `kedaluwarsa`.
+
 ## Alur pembayaran sandbox
 
 1. Checkout membuat pesanan `menunggu_bayar` (batas 24 jam) dan transaksi `sandbox` berstatus
@@ -219,7 +256,12 @@ pengembalian dana otomatis ke rekening, dan rekonsiliasi settlement tidak termas
 - Rute admin mewajibkan peran `admin` (tanpa login `401`, pelanggan `403`). Peran tidak bisa diisi
   lewat pendaftaran.
 - Rate limit: masuk (8 gagal per email+IP / 30 per IP per 15 menit), pendaftaran (20/jam per IP),
-  RSVP (12 per 10 menit per IP per undangan), unggah foto (80/jam per akun).
+  RSVP (12 per 10 menit per IP per undangan), unggah foto (80/jam per akun), lupa sandi
+  (5/jam per email + 20/jam per IP), reset sandi (30/15 menit per IP), ganti sandi (5 salah/15 menit
+  per pengguna).
+- Token reset kata sandi disimpan sebagai hash SHA-256, berlaku 60 menit, sekali pakai; reset/ganti
+  sandi mengeluarkan sesi lama dan membatalkan token reset lain. Jawaban lupa sandi sama untuk email
+  terdaftar/tidak dikenal.
 - Permintaan pengubah dari asal lain ditolak (`Origin` tidak cocok) dan wajib `Content-Type:
   application/json`.
 - Header keamanan: `Content-Security-Policy` (tanpa skrip inline; `frame-ancestors 'none'`, kecuali
@@ -233,14 +275,20 @@ pengembalian dana otomatis ke rekening, dan rekonsiliasi settlement tidak termas
 - Ekspor CSV menetralkan sel berawalan karakter formula (`= + - @`) dan meng-escape kutip/baris baru;
   pencarian admin memakai parameter terikat dengan wildcard LIKE yang di-escape.
 
-**Belum termasuk v1 / belum diuji:** HTTPS/TLS (gunakan reverse proxy), lupa kata sandi, verifikasi
-email, 2FA admin, pemindaian malware/virus pada foto unggahan (hanya validasi jenis dari bita
-pertama), uji penetrasi, backup otomatis. Laporan ini bukan pengganti audit keamanan profesional.
+**Belum termasuk v1 / belum diuji:** HTTPS/TLS (gunakan reverse proxy), pengiriman email nyata
+(pengiriman masih ke folder outbox; tautan reset baru sampai ke pengguna bila outbox dibaca atau
+`kirimEmail` disambungkan ke SMTP), verifikasi email, 2FA admin, pemindaian malware/virus pada foto
+unggahan (hanya validasi jenis dari bita pertama), uji penetrasi, backup otomatis. Laporan ini bukan
+pengganti audit keamanan profesional.
 
 ## Batas & data
 
 - 1 akun memuat hingga 20 undangan; 4 baris galeri per undangan (foto berisi dibatasi paket:
   Reguler 2, Premium 4); 10 kisah & 10 agenda kalender.
+- Undangan yang sudah pernah dibayar tidak bisa dihapus pelanggan (termasuk yang sudah kedaluwarsa
+  atau nonaktif karena refund); hubungi admin untuk refund/nonaktif. Undangan belum dibayar bisa
+  dihapus beserta pesanan/pembayaran belum lunasnya; berkas foto unggahan yang terkait tidak ikut
+  dihapus otomatis.
 - Foto galeri: unggahan sendiri (JPG/PNG/WebP, maks 5 MB, nama acak di `data/unggahan/`) atau URL
   `https://`. Berkas unggahan tidak dihapus otomatis saat foto diganti/dikosongkan (belum ada
   pembersih berkas yatim). SVG/HTML dari pihak ketiga di URL foto dimuat sebagai gambar biasa oleh
@@ -280,6 +328,9 @@ Tes otomatis (`tests/`):
   path traversal, penerimaan alamat unggahan di galeri).
 - `ekspor.test.js` — CSV RSVP (BOM, CRLF, escaping, penjaga formula, isolasi pemilik/admin) dan
   pencarian/paginasi/saringan status daftar admin.
+- `akun.test.js` — lupa/reset kata sandi (anti-enumerasi, token hash, kedaluwarsa, sekali pakai,
+  sesi dicabut, outbox, mode pengembangan, rate limit), ganti kata sandi, serta hapus undangan
+  (draf/belum dibayar vs aktif/berbayar, isolasi pemilik).
 - `statis.test.js` — server melayani halaman & aset hasil build, path traversal, header.
 - `e2e.test.js` — alur pelanggan ujung ke ujung lewat HTTP terhadap hasil build (termasuk meta Open
   Graph halaman tamu).
@@ -295,7 +346,7 @@ hanya untuk pengembangan). CI (`.github/workflows/ci.yml`) menjalankan `npm ci`,
 
 ```
 Undara/
-├── *.html                  Halaman platform (index, galeri, masuk, editor, checkout, bayar, dashboard, admin, u)
+├── *.html                  Halaman platform (index, galeri, masuk, reset-sandi, editor, checkout, bayar, dashboard, admin, u)
 ├── src/
 │   ├── platform/           Gaya & logika halaman platform (ui.css, editor.js, admin.js, ...)
 │   ├── css/                Gaya mesin undangan tamu (dipakai ulang dari Undangan Kawung) + tamu.css + gaya.css
@@ -307,10 +358,10 @@ Undara/
 │   ├── index.js, app.js    Server & perakitan rute
 │   ├── db.js, seed.js      SQLite, migrasi, katalog awal
 │   ├── keamanan.js, validasi.js, http.js, statis.js
-│   ├── layanan/            auth, undangan, pesanan, pembayaran, rsvp, csv, batas, unggahan
+│   ├── layanan/            auth, email, undangan, pesanan, pembayaran, rsvp, csv, batas, unggahan
 │   ├── rute/               auth, publik, pelanggan, admin, pembayaran (webhook), unggahan
-│   └── migrasi/            001_awal.sql, 002_publik.sql, 003_tampilan.sql (+ .down.sql)
-├── data/                   undara.db + unggahan/ (foto pelanggan; diabaikan git)
+│   └── migrasi/            001_awal.sql, 002_publik.sql, 003_tampilan.sql, 004_reset_sandi.sql (+ .down.sql)
+├── data/                   undara.db + unggahan/ + outbox/ (diabaikan git)
 ├── tema/                   6 tema: kawung-marun, senja-ungu, daun-sage, biru-laut, terakota, malam-emas (+ _contoh)
 ├── tests/                  Tes node:test
 ├── skrip/                  siapkan-db, admin-baru, migrasi-status, uji-browser
@@ -343,8 +394,9 @@ digabung (misalnya kebijakan refund atau nama templat), putuskan dulu sebelum di
 
 ## Pekerjaan lanjutan yang disarankan
 
+- Ganti `kirimEmail` dari outbox berkas menjadi SMTP/penyedia email nyata (+ verifikasi email).
 - Gateway pembayaran nyata (Midtrans/Xendit) + webhook publik HTTPS + rekonsiliasi.
-- Unggah foto dengan penyimpanan objek, batas tipe/ukuran, dan pemrosesan gambar.
-- Reset kata sandi lewat email, verifikasi email, dan audit log admin.
+- Unggah foto dengan penyimpanan objek, batas tipe/ukuran, dan pemrosesan gambar (re-encode/EXIF).
+- Audit log admin, 2FA admin, dan halaman profil (ubah nama/email/hapus akun).
 - Halaman kebijakan privasi & syarat layanan sebelum dipakai publik.
 - Backup database terjadwal dan pemantauan (log galat server saat ini hanya ke konsol).

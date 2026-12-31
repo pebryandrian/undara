@@ -1,9 +1,10 @@
 /* ===== DASHBOARD PELANGGAN: daftar undangan, status pesanan, tautan, rekap RSVP ===== */
 import { api, penggunaSaatIni, wajibMasuk } from './api.js';
-import { h, bidang, rupiah, tanggalPendek, tautanUndangan, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, LABEL_STATUS } from './ui.js';
+import { h, bidang, tombolSibuk, rupiah, tanggalPendek, tautanUndangan, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, LABEL_STATUS } from './ui.js';
 import { pasangKepala } from './tata.js';
 import { mulaiGerak, segarkanGerak } from './gerak.js';
 import { pratinjauTemplat } from './kartu.js';
+import { panelGantiSandi } from './akun.js';
 
 const PARAM = new URLSearchParams(location.search);
 let pengguna = null;
@@ -69,6 +70,9 @@ function kartuUndangan(u) {
   } else if (u.status === 'nonaktif') {
     aksi.push(h('a', { class: 'tombol tombol-garis', href: `/editor?undangan=${encodeURIComponent(u.id)}` }, 'Lihat isi'));
   }
+  if (['draf', 'menunggu_bayar', 'kedaluwarsa'].includes(u.status)) {
+    aksi.push(h('button', { type: 'button', class: 'tombol tombol-bahaya tombol-kecil', dataset: { hapusUndangan: u.id }, 'aria-label': `Hapus undangan ${judulUndangan(u)}` }, 'Hapus'));
+  }
 
   const r = u.ringkasan_rsvp || { hadir: 0, total_tamu: 0, tidak_hadir: 0 };
   return h('article', { class: 'kartu-undangan', 'data-reveal': 'skala' },
@@ -91,6 +95,49 @@ function kartuUndangan(u) {
     ),
     h('div', { class: 'kartu-undangan-kaki' }, ...aksi)
   );
+}
+
+/* Dialog konfirmasi hapus undangan (tanpa window.confirm agar konsisten & mudah diakses). */
+function bukaKonfirmasiHapus(u, setelah) {
+  const lama = document.querySelector('.dialog-cadangan');
+  if (lama) lama.remove();
+  const galat = h('div', { class: 'bidang-galat', role: 'alert', hidden: true });
+  const batal = h('button', { type: 'button', class: 'tombol tombol-garis' }, 'Batal');
+  const hapus = h('button', { type: 'button', class: 'tombol tombol-bahaya' }, 'Hapus undangan');
+  const kotak = h('div', {
+    class: 'dialog-kotak', role: 'alertdialog', 'aria-modal': 'true',
+    'aria-labelledby': 'judul-dialog-hapus', 'aria-describedby': 'isi-dialog-hapus',
+  },
+    h('h2', { id: 'judul-dialog-hapus' }, 'Hapus undangan?'),
+    h('div', { id: 'isi-dialog-hapus' },
+      h('p', null, 'Undangan ', h('strong', null, judulUndangan(u)), ' (', h('code', null, `/u/${u.slug}`), ') akan dihapus permanen beserta RSVP dan pesanan yang belum dibayar.'),
+      h('p', { class: 'kecil redup' }, 'Undangan yang sudah pernah dibayar tidak bisa dihapus. Tindakan ini tidak bisa dibatalkan.'),
+      galat
+    ),
+    h('div', { class: 'dialog-aksi' }, batal, hapus)
+  );
+  const latar = h('div', { class: 'dialog-cadangan' }, kotak);
+  const tutup = () => { latar.remove(); document.removeEventListener('keydown', esc); };
+  const esc = (e) => { if (e.key === 'Escape') tutup(); };
+  latar.addEventListener('click', (e) => { if (e.target === latar) tutup(); });
+  document.addEventListener('keydown', esc);
+  document.body.append(latar);
+  batal.addEventListener('click', tutup);
+  batal.focus();
+  hapus.addEventListener('click', async () => {
+    galat.hidden = true;
+    tombolSibuk(hapus, true, 'Menghapus…');
+    try {
+      await api(`/app/api/undangan/${encodeURIComponent(u.id)}`, { metode: 'DELETE', body: {} });
+      tutup();
+      beritahu('Undangan dihapus.');
+      setelah();
+    } catch (err) {
+      galat.textContent = err.message;
+      galat.hidden = false;
+      tombolSibuk(hapus, false);
+    }
+  });
 }
 
 function daftarPesanan(pesanan) {
@@ -242,7 +289,8 @@ async function mulai() {
       daftarUndangan,
       sorot && sorot.status === 'aktif' ? panelBagikan(sorot) : null,
       sorot ? await panelRsvp(sorot.id) : null,
-      h('div', { style: 'margin-top: 32px' }, daftarPesanan(pesanan))
+      h('div', { style: 'margin-top: 32px' }, daftarPesanan(pesanan)),
+      panelGantiSandi()
     ].filter(Boolean));
 
     const muatUlang = document.getElementById('muat-ulang');
@@ -250,6 +298,12 @@ async function mulai() {
     segarkanGerak(akar);
 
     akar.addEventListener('click', async (e) => {
+      const hapus = e.target.closest('[data-hapus-undangan]');
+      if (hapus) {
+        const u = undangan.find((x) => x.id === hapus.dataset.hapusUndangan);
+        if (u) bukaKonfirmasiHapus(u, () => location.replace('/dashboard'));
+        return;
+      }
       const salin = e.target.closest('[data-salin]');
       if (!salin) return;
       try {

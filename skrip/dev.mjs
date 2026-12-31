@@ -59,6 +59,6 @@ async function apiSudahJalan() {
 if (await apiSudahJalan()) {
   console.log(`[dev] API sudah berjalan di :${portApi}; memakai proses yang ada.`);
 } else {
-  mulai('API', process.execPath, [server], { PORT: String(portApi) });
+  mulai('API', process.execPath, [server], { PORT: String(portApi), UNDARA_MODE_DEV: '1' });
 }
 mulai('Vite', process.execPath, [vite], { UNDARA_API: `http://localhost:${portApi}` });

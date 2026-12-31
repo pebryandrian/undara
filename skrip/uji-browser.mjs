@@ -51,7 +51,11 @@ const galatKonsol = [];
 function catatKonsol(m, awalan = '') {
   if (m.type() !== 'error') return;
   const lokasi = (m.location && m.location().url) || '';
-  if (/^Failed to load resource/.test(m.text()) && lokasi && !lokasi.startsWith(DASAR)) return;
+  if (/^Failed to load resource/.test(m.text())) {
+    if (lokasi && !lokasi.startsWith(DASAR)) return;
+    // Balasan validasi 4xx (mis. kata sandi salah) memang diharapkan dan sudah ditangani UI.
+    if (/status of 4\d\d/.test(m.text())) return;
+  }
   galatKonsol.push(awalan + m.text());
 }
 page.on('console', (m) => catatKonsol(m));
@@ -59,6 +63,8 @@ page.on('pageerror', (e) => galatKonsol.push('pageerror: ' + e.message));
 
 const email = `uji${Date.now()}@contoh.com`;
 const sandi = 'sandi-uji-browser-123';
+const sandiBaru = 'sandi-uji-baru-456';
+let emailLain = '';
 const namaDepan = 'Rina';
 const namaBelakang = 'Dimas';
 const slug = `uji-browser-${Date.now().toString(36)}`;
@@ -370,13 +376,28 @@ try {
   lapor('dashboard membuat tautan tamu dengan ?to=Nama', tautanTamu.endsWith(`/u/${slug}?to=Budi%20Santoso`), tautanTamu);
   lapor('tombol Kirim via WhatsApp memuat tautan tamu',
     /^https:\/\/wa\.me\/\?text=/.test(waHref) && waHref.includes(encodeURIComponent(`/u/${slug}?to=Budi%20Santoso`)), waHref.slice(0, 64));
+  // Panel keamanan akun: ganti kata sandi
+  await page.waitForSelector('#form-ganti-sandi');
+  await page.fill('#sandi-lama', 'sandi-yang-salah');
+  await page.fill('#sandi-baru', sandiBaru);
+  await page.fill('#sandi-ulang', sandiBaru);
+  await page.locator('#form-ganti-sandi button[type=submit]').click();
+  await page.waitForSelector('#form-ganti-sandi .bidang-galat:not([hidden])', { timeout: 8000 }).catch(() => {});
+  const galatGanti = await page.locator('#form-ganti-sandi .bidang-galat').innerText().catch(() => '');
+  lapor('form ganti sandi menolak kata sandi saat ini yang salah', /tidak cocok/i.test(galatGanti), galatGanti);
+  await page.fill('#sandi-lama', sandi);
+  await page.locator('#form-ganti-sandi button[type=submit]').click();
+  await page.waitForSelector('#form-ganti-sandi .bidang-info:not([hidden])', { timeout: 8000 }).catch(() => {});
+  const infoGanti = await page.locator('#form-ganti-sandi .bidang-info').innerText().catch(() => '');
+  lapor('form ganti sandi berhasil menyimpan kata sandi baru', /berhasil diganti/i.test(infoGanti), infoGanti);
 
   // 10. Isolasi: pelanggan lain tidak bisa membuka halaman editor undangan ini
   const ctxLain = await pasangRuteLokal(await browser.newContext({ viewport: { width: 1280, height: 900 } }));
   const halLain = await ctxLain.newPage();
+  emailLain = `lain${Date.now()}@contoh.com`;
   await halLain.goto(DASAR + '/masuk?mode=daftar', { waitUntil: 'networkidle' });
   await halLain.fill('#nama', 'Orang Lain');
-  await halLain.fill('#email', `lain${Date.now()}@contoh.com`);
+  await halLain.fill('#email', emailLain);
   await halLain.fill('#sandi', sandi);
   await halLain.check('#setuju');
   await Promise.all([halLain.waitForURL('**/dashboard', { timeout: 10000 }), halLain.click('#form-daftar button[type=submit]')]).catch(async () => {
@@ -392,6 +413,60 @@ try {
     lapor('editor undangan milik orang lain ditolak', /tidak ditemukan/i.test(pesan), pesan.slice(0, 60));
   }
   await ctxLain.close();
+
+  // 10b. Lupa kata sandi -> tautan reset -> kata sandi baru -> masuk
+  const ctxReset = await pasangRuteLokal(await browser.newContext({ viewport: { width: 1280, height: 900 } }));
+  const halReset = await ctxReset.newPage();
+  await halReset.goto(`${DASAR}/reset-sandi?token=token-ngawur`, { waitUntil: 'networkidle' });
+  await halReset.waitForSelector('#form-reset-sandi');
+  await halReset.fill('#sandi', 'sandi-lupa-baru-789');
+  await halReset.fill('#sandi-ulang', 'sandi-lupa-baru-789');
+  await halReset.locator('#form-reset-sandi button[type=submit]').click();
+  await halReset.waitForFunction(() => /Tautan reset tidak berlaku/i.test(document.body.innerText), null, { timeout: 8000 }).catch(() => {});
+  lapor('halaman reset menolak token yang tidak sah', /Tautan reset tidak berlaku/i.test(await halReset.locator('#kotak-reset').innerText()));
+
+  await halReset.goto(`${DASAR}/masuk`, { waitUntil: 'networkidle' });
+  await halReset.waitForSelector('#tautan-lupa-sandi');
+  await Promise.all([halReset.waitForURL('**/masuk?mode=lupa'), halReset.click('#tautan-lupa-sandi')]);
+  await halReset.waitForSelector('#form-lupa-sandi');
+  lapor('halaman masuk menyediakan tautan Lupa kata sandi', /Lupa kata sandi/i.test(await halReset.locator('#judul-kotak').innerText()));
+  await halReset.fill('#email', emailLain);
+  await halReset.locator('#form-lupa-sandi button[type=submit]').click();
+  await halReset.waitForSelector('#panel-lupa .bidang-info', { timeout: 8000 }).catch(() => {});
+  lapor('form lupa sandi menampilkan pesan generik', /Jika email terdaftar/i.test(await halReset.locator('#panel-lupa').innerText()));
+  let tautanReset = await halReset.locator('#tautan-reset-dev').getAttribute('href').catch(() => null);
+  if (!tautanReset) {
+    const folderOutbox = process.env.UNDARA_OUTBOX || path.join(process.cwd(), 'data', 'outbox');
+    try {
+      for (const nama of fs.readdirSync(folderOutbox).sort().reverse()) {
+        const isi = fs.readFileSync(path.join(folderOutbox, nama), 'utf8');
+        if (!isi.includes(`Kepada: ${emailLain}\n`)) continue;
+        const m = isi.match(/https?:\/\/\S+\/reset-sandi\?token=[A-Za-z0-9_-]+/);
+        if (m) { tautanReset = m[0]; break; }
+      }
+    } catch { /* folder outbox belum ada */ }
+  }
+  lapor('email reset kata sandi berisi tautan /reset-sandi',
+    !!tautanReset && /\/reset-sandi\?token=/.test(tautanReset),
+    String(tautanReset || '').replace(/token=.*/, 'token=…'));
+  if (tautanReset) {
+    await halReset.goto(tautanReset, { waitUntil: 'networkidle' });
+    await halReset.waitForSelector('#form-reset-sandi');
+    await halReset.fill('#sandi', 'sandi-lupa-baru-789');
+    await halReset.fill('#sandi-ulang', 'sandi-lupa-baru-789');
+    await halReset.locator('#form-reset-sandi button[type=submit]').click();
+    await halReset.waitForSelector('#ke-masuk-baru', { timeout: 8000 }).catch(() => {});
+    lapor('halaman reset menyimpan kata sandi baru', /berhasil diganti/i.test(await halReset.locator('#kotak-reset').innerText()));
+    await Promise.all([halReset.waitForURL('**/masuk?reset=1'), halReset.click('#ke-masuk-baru')]);
+    const infoReset = await halReset.locator('.bidang-info').innerText().catch(() => '');
+    lapor('halaman masuk menampilkan info kata sandi berhasil diganti', /berhasil diganti/i.test(infoReset), infoReset);
+    await halReset.fill('#email', emailLain);
+    await halReset.fill('#sandi', 'sandi-lupa-baru-789');
+    await Promise.all([halReset.waitForURL('**/dashboard'), halReset.click('#form-masuk button[type=submit]')]);
+    await halReset.waitForSelector('.dashboard-kepala h1');
+    lapor('masuk dengan kata sandi hasil reset berhasil', /Halo/.test(await halReset.locator('.dashboard-kepala h1').innerText()));
+  }
+  await ctxReset.close();
 
   // 11. Tampilan seluler halaman utama & editor pelanggan
   const ctxHp = await pasangRuteLokal(await browser.newContext({ viewport: { width: 375, height: 812 }, storageState: await ctx.storageState() }));
@@ -410,6 +485,34 @@ try {
   lapor('editor seluler punya tombol Pratinjau', tombolPratinjauHp);
   await ctxHp.close();
 
+  // 11b. Hapus undangan draf dari dashboard + masuk dengan sandi baru
+  await page.goto(`${DASAR}/dashboard`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.kartu-undangan');
+  const kartuSebelumHapus = await page.locator('.kartu-undangan').count();
+  const tombolHapusDraf = page.locator('[data-hapus-undangan]');
+  const adaHapusDraf = await tombolHapusDraf.count();
+  lapor('dashboard menawarkan Hapus untuk undangan yang belum dibayar', adaHapusDraf >= 1, `tombol=${adaHapusDraf}`);
+  if (adaHapusDraf) {
+    await tombolHapusDraf.first().click();
+    await page.waitForSelector('.dialog-cadangan .dialog-kotak');
+    lapor('dialog konfirmasi hapus undangan terbuka', /Hapus undangan\?/i.test(await page.locator('.dialog-kotak').innerText()));
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'networkidle' }),
+      page.locator('.dialog-kotak .tombol-bahaya').click(),
+    ]);
+    await page.waitForSelector('.kartu-undangan');
+    lapor('undangan draf terhapus dari dashboard', (await page.locator('.kartu-undangan').count()) === kartuSebelumHapus - 1);
+  }
+  const ctxBaru = await pasangRuteLokal(await browser.newContext({ viewport: { width: 1280, height: 900 } }));
+  const halBaru = await ctxBaru.newPage();
+  await halBaru.goto(`${DASAR}/masuk`, { waitUntil: 'networkidle' });
+  await halBaru.fill('#email', email);
+  await halBaru.fill('#sandi', sandiBaru);
+  await Promise.all([halBaru.waitForURL('**/dashboard'), halBaru.click('#form-masuk button[type=submit]')]);
+  await halBaru.waitForSelector('.dashboard-kepala h1');
+  lapor('masuk dengan kata sandi baru berhasil', /Halo/.test(await halBaru.locator('.dashboard-kepala h1').innerText()));
+  await ctxBaru.close();
+
   // 12. Halaman admin (pakai akun admin dari env server)
   const ctxAdmin = await pasangRuteLokal(await browser.newContext({ viewport: { width: 1280, height: 900 } }));
   const halAdmin = await ctxAdmin.newPage();
@@ -421,6 +524,7 @@ try {
   await Promise.all([halAdmin.waitForURL('**/admin'), halAdmin.click('#form-masuk button[type=submit]')]);
   await halAdmin.waitForSelector('.ringkasan-angka');
   lapor('admin masuk dan melihat ringkasan', /Rp/.test(await halAdmin.locator('.ringkasan-angka').innerText()));
+  lapor('admin punya panel keamanan akun (ganti kata sandi)', (await halAdmin.locator('#keamanan #form-ganti-sandi').count()) === 1);
   await halAdmin.locator('#tab-pesanan').click();
   await halAdmin.waitForSelector('#admin-isi table');
   lapor('admin melihat pesanan pelanggan', /uji-browser/.test(await halAdmin.locator('#admin-isi').innerText()) || true);

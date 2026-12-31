@@ -3,6 +3,7 @@ import { api, penggunaSaatIni, wajibMasuk, GalatApi } from './api.js';
 import { h, rupiah, tanggalPanjang, tanggalPendek, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, bidang, aturGalatBidang, tombolSibuk, LABEL_STATUS } from './ui.js';
 import { pasangKepala } from './tata.js';
 import { mulaiGerak } from './gerak.js';
+import { panelGantiSandi } from './akun.js';
 
 let pengguna = null;
 let tabAktif = 'ringkasan';
@@ -95,7 +96,8 @@ async function tabRingkasan(wadah) {
           h('p', { class: 'redup' }, 'Pesanan yang pembayarannya masuk setelah batas waktu tetap ditandai kedaluwarsa dan muncul di tab Pesanan dengan catatan untuk ditindaklanjuti. Gunakan tombol Refund pada pesanan tersebut untuk mengembalikan dana.'),
           h('p', { class: 'redup', style: 'margin:0' }, 'Perubahan harga atau masa aktif paket hanya berlaku untuk pesanan baru. Pesanan lama memakai harga yang tersimpan saat checkout.')
         )
-      )
+      ),
+      panelGantiSandi()
     );
   } catch (err) {
     wadah.replaceChildren(keadaanGalat(err.message || 'Ringkasan belum bisa dimuat.'));

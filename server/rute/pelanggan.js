@@ -7,7 +7,7 @@ import {
 } from '../layanan/undangan.js';
 import {
   ambilUndanganMilik, ambilPesananMilik, pesananLengkap, pesananLengkapDenganPembayaran,
-  buatPesanan, batalkanPesanan, daftarPesananMilik, kedaluwarsakanPesanan, hitungFotoTerisi,
+  buatPesanan, batalkanPesanan, daftarPesananMilik, kedaluwarsakanPesanan, hitungFotoTerisi, hapusUndanganMilik,
 } from '../layanan/pesanan.js';
 import { buatPembayaranSandbox, ambilPembayaran, payloadWebhook, prosesWebhook } from '../layanan/pembayaran.js';
 import { ringkasRsvp, daftarRsvp, semuaRsvp } from '../layanan/rsvp.js';
@@ -112,6 +112,12 @@ export function daftarkanRute(router, { db, konteks }) {
       return detailUndangan(pengguna.id, undangan.id);
     });
     return [200, { undangan: hasil }];
+  });
+
+  router.tambah('DELETE', '/app/api/undangan/:id', async (req, res, ctx) => {
+    const pengguna = WAJIB_PELANGGAN(ctx);
+    const dihapus = hapusUndanganMilik(db, pengguna.id, ctx.params.id);
+    return [200, { ok: true, dihapus }];
   });
 
   router.tambah('GET', '/app/api/undangan/:id/rsvp', async (req, res, ctx) => {

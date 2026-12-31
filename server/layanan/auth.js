@@ -1,10 +1,11 @@
-/* Layanan autentikasi: hash sandi, sesi cookie, pendaftaran, masuk, keluar. */
-import { sekarang, idBaru, tambahDetik } from '../db.js';
+/* Layanan autentikasi: hash sandi, sesi cookie, pendaftaran, masuk, keluar, reset & ganti sandi. */
+import { sekarang, idBaru, tambahDetik, transaksi } from '../db.js';
 import { HttpError } from '../http.js';
 import { hashSandi, cekSandi, tokenAcak, sha256Hex } from '../keamanan.js';
 import { email as emailValid, sandi as sandiValid, teks } from '../validasi.js';
 
 export const UMUR_SESI_DETIK = 14 * 24 * 3600;
+export const UMUR_RESET_DETIK = 3600;
 
 export function buatSesi(db, penggunaId) {
   const token = tokenAcak(32);
@@ -63,4 +64,71 @@ export function masuk(db, masukan) {
 
 export function bersihkanSesiKedaluwarsa(db) {
   db.prepare('DELETE FROM sesi WHERE kedaluwarsa_pada <= ?').run(sekarang());
+}
+
+export function bersihkanResetKedaluwarsa(db) {
+  db.prepare('DELETE FROM reset_sandi WHERE kedaluwarsa_pada <= ? OR dipakai_pada IS NOT NULL').run(sekarang());
+}
+
+/* Membuat token reset baru; token lama milik pengguna yang sama otomatis tidak berlaku. */
+export function buatTokenReset(db, penggunaId) {
+  const token = tokenAcak(32);
+  const waktu = sekarang();
+  db.prepare('DELETE FROM reset_sandi WHERE pengguna_id = ?').run(penggunaId);
+  db.prepare('INSERT INTO reset_sandi (id, pengguna_id, kedaluwarsa_pada, dipakai_pada, dibuat_pada) VALUES (?, ?, ?, NULL, ?)')
+    .run(sha256Hex(token), penggunaId, tambahDetik(waktu, UMUR_RESET_DETIK), waktu);
+  return token;
+}
+
+/* Menukar token reset yang sah dengan kata sandi baru; semua sesi lama dikeluarkan. */
+export function resetSandi(db, masukan) {
+  const token = String(masukan.token == null ? '' : masukan.token).trim();
+  let sandi;
+  try {
+    sandi = sandiValid(masukan.sandi);
+  } catch (e) {
+    if (e instanceof HttpError) throw new HttpError(e.status, e.message, { kolom: 'sandi' });
+    throw e;
+  }
+  const pesanToken = 'Tautan reset kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru.';
+  if (!token || token.length > 200) throw new HttpError(422, pesanToken, { kolom: 'token' });
+  return transaksi(db, () => {
+    const waktu = sekarang();
+    const baris = db.prepare('SELECT id, pengguna_id, kedaluwarsa_pada, dipakai_pada FROM reset_sandi WHERE id = ?').get(sha256Hex(token));
+    if (!baris || baris.dipakai_pada || baris.kedaluwarsa_pada <= waktu) {
+      throw new HttpError(422, pesanToken, { kolom: 'token' });
+    }
+    db.prepare('UPDATE pengguna SET sandi_hash = ? WHERE id = ?').run(hashSandi(sandi), baris.pengguna_id);
+    db.prepare('UPDATE reset_sandi SET dipakai_pada = ? WHERE pengguna_id = ? AND dipakai_pada IS NULL').run(waktu, baris.pengguna_id);
+    // Semua sesi lama dikeluarkan agar perangkat yang mungkin dikuasai orang lain tidak tetap masuk.
+    db.prepare('DELETE FROM sesi WHERE pengguna_id = ?').run(baris.pengguna_id);
+    return { pengguna_id: baris.pengguna_id };
+  });
+}
+
+/* Ganti kata sandi saat sudah masuk. Sesi saat ini dipertahankan; sesi perangkat lain dikeluarkan. */
+export function gantiSandi(db, penggunaId, masukan, tokenSesi = '') {
+  const lama = String(masukan.sandi_lama == null ? '' : masukan.sandi_lama);
+  if (!lama) throw new HttpError(422, 'Kata sandi saat ini wajib diisi.', { kolom: 'sandi_lama' });
+  let baru;
+  try {
+    baru = sandiValid(masukan.sandi_baru);
+  } catch (e) {
+    if (e instanceof HttpError) throw new HttpError(e.status, e.message, { kolom: 'sandi_baru' });
+    throw e;
+  }
+  const baris = db.prepare('SELECT sandi_hash FROM pengguna WHERE id = ?').get(penggunaId);
+  if (!baris || !cekSandi(lama, baris.sandi_hash)) {
+    throw new HttpError(422, 'Kata sandi saat ini tidak cocok.', { kolom: 'sandi_lama' });
+  }
+  if (baru === lama) {
+    throw new HttpError(422, 'Kata sandi baru harus berbeda dari kata sandi saat ini.', { kolom: 'sandi_baru' });
+  }
+  transaksi(db, () => {
+    const waktu = sekarang();
+    db.prepare('UPDATE pengguna SET sandi_hash = ? WHERE id = ?').run(hashSandi(baru), penggunaId);
+    db.prepare('UPDATE reset_sandi SET dipakai_pada = ? WHERE pengguna_id = ? AND dipakai_pada IS NULL').run(waktu, penggunaId);
+    db.prepare('DELETE FROM sesi WHERE pengguna_id = ? AND id <> ?').run(penggunaId, tokenSesi ? sha256Hex(tokenSesi) : '');
+  });
+  return { ok: true };
 }

@@ -95,6 +95,17 @@ export function kirimJson(res, status, body, headers = {}) {
   res.end(isi);
 }
 
+/* Alamat asal publik (protokol + host) untuk tautan di email & meta Open Graph.
+   Menghormati URL publik eksplisit, header X-Forwarded-Proto, dan mode HTTPS (UNDARA_AMAN=1). */
+export function asalPublik(req, { aman = false, urlPublik = '' } = {}) {
+  if (urlPublik) return String(urlPublik).replace(/\/+$/, '');
+  const hostMentah = String((req && req.headers && req.headers.host) || 'localhost');
+  const host = /^[a-z0-9.\-:[\]]+$/i.test(hostMentah) ? hostMentah : 'localhost';
+  const protoHeader = String((req && req.headers && req.headers['x-forwarded-proto']) || '').split(',')[0].trim().toLowerCase();
+  const proto = protoHeader === 'https' || protoHeader === 'http' ? protoHeader : (aman ? 'https' : 'http');
+  return `${proto}://${host}`;
+}
+
 export function kirimTeks(res, status, teks, tipe = 'text/plain; charset=utf-8') {
   const isi = Buffer.from(teks, 'utf8');
   res.writeHead(status, { 'Content-Type': tipe, 'Content-Length': isi.length });

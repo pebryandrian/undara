@@ -136,6 +136,26 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
   membungkus di layar sempit.
 - Tidak ada animasi baru; komponen memakai token warna/garis/aksen yang sudah ada.
 
+## Akun, keamanan & hapus undangan (iterasi Januari 2027)
+
+- **Masuk / lupa kata sandi** (`masuk.js`): tautan `#tautan-lupa-sandi` di bawah kolom kata sandi;
+  mode `?mode=lupa` menampilkan formulir email (`#form-lupa-sandi`) dengan pesan info generik setelah
+  terkirim. Di mode pengembangan tautan **Buka tautan reset kata sandi** (`#tautan-reset-dev`)
+  muncul di blok info. Info setelah reset (`?reset=1`) tampil sebagai `.bidang-info`.
+- **Halaman `/reset-sandi?token=…`** (`reset-sandi.html` + `src/platform/reset.js`): memakai kerangka
+  auth dua kolom yang sama dengan `/masuk`; formulir kata sandi baru + ulangi; keadaan sukses
+  (`#ke-masuk-baru` menuju `/masuk?reset=1`), keadaan tautan tidak sah/kedaluwarsa
+  (`#minta-tautan-baru` menuju `/masuk?mode=lupa`), dan validasi token dari server.
+- **Dashboard pelanggan**: tombol **Hapus** (`.tombol-bahaya.tombol-kecil`) pada kartu undangan
+  berstatus `draf`/`menunggu_bayar`/`kedaluwarsa`, membuka dialog konfirmasi
+  `.dialog-cadangan`/`.dialog-kotak` (`role="alertdialog"`, fokus awal di **Batal**, Escape/klik latar
+  menutup, galat server tampil di dalam dialog). Setelah sukses dashboard dimuat ulang.
+- **Panel Keamanan akun** (`src/platform/akun.js`, `#keamanan`, `.form-akun` maks 520 px): tiga kolom
+  kata sandi (saat ini, baru, ulangi) + tombol **Ganti kata sandi**; pesan sukses `.bidang-info`.
+  Dipakai di dashboard pelanggan dan tab Ringkasan admin.
+- Tanpa animasi baru; input dan tombol memakai gaya `.bidang`/`.tombol` yang sudah ada dan tetap
+  membungkus rapi di 375 px.
+
 ## Gerak (semua hormat `prefers-reduced-motion`)
 - `src/platform/gerak.js`: gulir muncul (`data-reveal` = naik / `kiri` / `kanan` / `skala`),
   kepala situs `.tergulir`, paralaks ringan (`data-paralaks`), magnetik, tilt, angka naik

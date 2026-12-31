@@ -109,6 +109,28 @@ export function batalkanPesanan(db, penggunaId, pesananId) {
   });
 }
 
+/* Hapus undangan milik pelanggan. Hanya undangan yang belum pernah dibayar (tidak aktif dan tanpa
+   pesanan dibayar/dikembalikan) yang boleh dihapus agar catatan keuangan tetap utuh. */
+export function hapusUndanganMilik(db, penggunaId, undanganId) {
+  kedaluwarsakanPesanan(db);
+  return transaksi(db, () => {
+    const undangan = ambilUndanganMilik(db, penggunaId, undanganId);
+    if (undangan.status === 'aktif') {
+      throw new HttpError(409, 'Undangan yang sudah aktif tidak bisa dihapus. Hubungi admin bila perlu dinonaktifkan.');
+    }
+    const lunas = db.prepare(`SELECT COUNT(*) AS n FROM pesanan p
+      WHERE p.undangan_id = ? AND (p.status IN ('dibayar', 'dikembalikan')
+        OR EXISTS (SELECT 1 FROM pembayaran b WHERE b.pesanan_id = p.id AND b.status = 'berhasil'))`).get(undangan.id).n;
+    if (lunas > 0) {
+      throw new HttpError(409, 'Undangan ini punya pesanan yang sudah dibayar sehingga tidak bisa dihapus. Hubungi admin bila perlu pengembalian dana.');
+    }
+    db.prepare('DELETE FROM pembayaran WHERE pesanan_id IN (SELECT id FROM pesanan WHERE undangan_id = ?)').run(undangan.id);
+    db.prepare('DELETE FROM pesanan WHERE undangan_id = ?').run(undangan.id);
+    db.prepare('DELETE FROM undangan WHERE id = ? AND pengguna_id = ?').run(undangan.id, penggunaId);
+    return { id: undangan.id, slug: undangan.slug };
+  });
+}
+
 export function daftarPesananMilik(db, penggunaId) {
   kedaluwarsakanPesanan(db);
   return db.prepare('SELECT * FROM pesanan WHERE pengguna_id = ? ORDER BY dibuat_pada DESC, id DESC').all(penggunaId);

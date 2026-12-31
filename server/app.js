@@ -45,6 +45,9 @@ export function buatAplikasi({
   aman = false,
   folderStatis = path.join(AKAR, 'dist'),
   folderUnggahan = process.env.UNDARA_UNGGAHAN || path.join(AKAR, 'data', 'unggahan'),
+  folderOutbox = process.env.UNDARA_OUTBOX || path.join(AKAR, 'data', 'outbox'),
+  modeDev = process.env.UNDARA_MODE_DEV === '1',
+  urlPublik = process.env.UNDARA_URL_PUBLIK || '',
   tema = muatTema(),
 } = {}) {
   const router = buatRouter();
@@ -54,6 +57,9 @@ export function buatAplikasi({
     aman,
     tema,
     folderUnggahan,
+    folderOutbox,
+    modeDev,
+    urlPublik,
     tandaTangan: (isi) => tandaTanganWebhook(isi, rahasiaWebhook),
   };
   ruteAuth(router, { db, konteks });
@@ -62,7 +68,7 @@ export function buatAplikasi({
   ruteAdmin(router, { db, konteks });
   rutePembayaran(router, { db, konteks });
   ruteUnggahan(router, { db, konteks });
-  const statis = buatPelayanStatis(folderStatis, { db, aman });
+  const statis = buatPelayanStatis(folderStatis, { db, aman, urlPublik });
 
   async function tangani(req, res) {
     for (const [k, v] of Object.entries(KEPALA_KEAMANAN)) res.setHeader(k, v);

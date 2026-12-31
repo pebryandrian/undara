@@ -2,6 +2,7 @@
    /galeri -> galeri.html, /u/<slug> -> u.html. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { asalPublik } from './http.js';
 
 const TIPE = {
   '.html': 'text/html; charset=utf-8',
@@ -97,7 +98,7 @@ function sisipkanMeta(html, meta, origin) {
   return html.replace('</head>', `  ${tambahan}\n</head>`);
 }
 
-export function buatPelayanStatis(folder, { db = null, aman = false } = {}) {
+export function buatPelayanStatis(folder, { db = null, aman = false, urlPublik = '' } = {}) {
   const akar = path.resolve(folder);
 
   function berkasAman(relatif) {
@@ -147,11 +148,7 @@ export function buatPelayanStatis(folder, { db = null, aman = false } = {}) {
       if (meta) {
         let html;
         try { html = fs.readFileSync(target, 'utf8'); } catch { return false; }
-        const hostMentah = String(req.headers.host || 'localhost');
-        const host = /^[a-z0-9.\-:[\]]+$/i.test(hostMentah) ? hostMentah : 'localhost';
-        const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
-        const proto = protoHeader === 'https' || protoHeader === 'http' ? protoHeader : (aman ? 'https' : 'http');
-        const isi = Buffer.from(sisipkanMeta(html, meta, `${proto}://${host}`), 'utf8');
+        const isi = Buffer.from(sisipkanMeta(html, meta, asalPublik(req, { aman, urlPublik })), 'utf8');
         res.writeHead(200, { ...kepala, 'Content-Length': isi.length });
         if (req.method === 'HEAD') { res.end(); return true; }
         res.end(isi);

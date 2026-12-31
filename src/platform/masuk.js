@@ -26,6 +26,7 @@ function bagianMasuk(awalEmail = '', info = '') {
     galat,
     bidang({ id: 'email', label: 'Email', kendali: email }),
     bidang({ id: 'sandi', label: 'Kata sandi', kendali: sandi }),
+    h('p', { class: 'kecil', style: 'margin: -8px 0 18px; text-align: right' }, h('a', { href: '/masuk?mode=lupa', id: 'tautan-lupa-sandi' }, 'Lupa kata sandi?')),
     tombol,
     h('p', { class: 'kecil redup', style: 'margin-top: 16px; text-align:center' }, 'Belum punya akun? ', h('a', { href: '/masuk?mode=daftar' + (lanjutAman ? '&lanjut=' + encodeURIComponent(lanjutAman) : '') }, 'Daftar sekarang'))
   );
@@ -50,6 +51,53 @@ function bagianMasuk(awalEmail = '', info = '') {
     }
   });
   return form;
+}
+
+/* Lupa kata sandi: kirim email berisi tautan reset. Jawaban server selalu sama untuk email
+   terdaftar/tidak; di mode pengembangan tautan reset ikut ditampilkan agar bisa dicoba lokal. */
+function bagianLupa() {
+  const bungkus = h('div', { id: 'panel-lupa' });
+  const email = h('input', { id: 'email', name: 'email', type: 'email', autocomplete: 'email', required: true, placeholder: 'nama@contoh.com' });
+  const galat = h('div', { class: 'bidang-galat', role: 'alert', hidden: true });
+  const tombol = h('button', { class: 'tombol tombol-penuh', type: 'submit' }, 'Kirim tautan reset');
+  const form = h('form', { novalidate: true, id: 'form-lupa-sandi' },
+    galat,
+    bidang({ id: 'email', label: 'Email akun', kendali: email, petunjuk: 'Bila email terdaftar, kami kirim tautan untuk membuat kata sandi baru.' }),
+    tombol,
+    h('p', { class: 'kecil redup', style: 'margin-top: 16px; text-align: center' },
+      h('a', { href: '/masuk', id: 'kembali-masuk' }, 'Kembali ke halaman masuk'))
+  );
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    galat.hidden = true;
+    aturGalatBidang(form);
+    const nilai = email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nilai)) {
+      galat.textContent = 'Format email belum benar. Contoh: nama@contoh.com';
+      galat.hidden = false;
+      aturGalatBidang(form, { email: galat.textContent });
+      return;
+    }
+    tombolSibuk(tombol, true, 'Mengirim…');
+    try {
+      const data = await api('/app/api/auth/lupa-sandi', { metode: 'POST', body: { email: nilai } });
+      const tautanDev = data.pratinjau && data.pratinjau.tautan;
+      bungkus.replaceChildren(
+        h('div', { class: 'bidang-info', role: 'status' }, data.pesan || 'Jika email terdaftar, tautan reset sudah dikirim.'),
+        tautanDev ? h('div', { class: 'bidang-info', style: 'margin-top: 12px' },
+          h('strong', null, 'Mode pengembangan. '), 'Email tidak benar-benar dikirim. ',
+          h('a', { href: tautanDev, id: 'tautan-reset-dev' }, 'Buka tautan reset kata sandi')) : null,
+        h('p', { style: 'margin-top: 16px' }, h('a', { class: 'tombol tombol-penuh', href: '/masuk' }, 'Kembali ke halaman masuk'))
+      );
+    } catch (err) {
+      galat.textContent = err.message;
+      galat.hidden = false;
+      if (err.data && err.data.kolom) aturGalatBidang(form, { [err.data.kolom]: err.message });
+      tombolSibuk(tombol, false);
+    }
+  });
+  bungkus.append(form);
+  return bungkus;
 }
 
 function bagianDaftar() {
@@ -108,7 +156,7 @@ async function mulai() {
   const sekarang = await penggunaSaatIni();
   if (sekarang) { location.replace(tujuanSetelahMasuk(sekarang)); return; }
 
-  const modeAwal = PARAM.get('mode') === 'daftar' ? 'daftar' : 'masuk';
+  const modeAwal = PARAM.get('mode') === 'daftar' ? 'daftar' : PARAM.get('mode') === 'lupa' ? 'lupa' : 'masuk';
   let mode = modeAwal;
   const tabMasuk = h('button', { type: 'button', role: 'tab', id: 'tab-masuk', 'aria-controls': 'panel-auth' }, 'Masuk');
   const tabDaftar = h('button', { type: 'button', role: 'tab', id: 'tab-daftar', 'aria-controls': 'panel-auth' }, 'Daftar');
@@ -119,11 +167,16 @@ async function mulai() {
   function gambar() {
     tabMasuk.setAttribute('aria-selected', mode === 'masuk' ? 'true' : 'false');
     tabDaftar.setAttribute('aria-selected', mode === 'daftar' ? 'true' : 'false');
-    panel.setAttribute('aria-labelledby', mode === 'masuk' ? 'tab-masuk' : 'tab-daftar');
+    panel.setAttribute('aria-labelledby', mode === 'daftar' ? 'tab-daftar' : mode === 'masuk' ? 'tab-masuk' : 'judul-kotak');
     if (mode === 'masuk') {
       judul.textContent = 'Selamat datang kembali';
       lede.textContent = 'Masuk untuk melanjutkan undanganmu.';
-      panel.replaceChildren(bagianMasuk());
+      const infoReset = PARAM.get('reset') === '1' ? 'Kata sandi berhasil diganti. Silakan masuk dengan kata sandi baru.' : '';
+      panel.replaceChildren(bagianMasuk('', infoReset));
+    } else if (mode === 'lupa') {
+      judul.textContent = 'Lupa kata sandi';
+      lede.textContent = 'Masukkan email akunmu. Kami kirim tautan untuk membuat kata sandi baru.';
+      panel.replaceChildren(bagianLupa());
     } else {
       judul.textContent = 'Buat akun Undara';
       lede.textContent = 'Gratis membuat akun. Kamu membayar hanya saat memilih paket.';

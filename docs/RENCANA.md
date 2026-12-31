@@ -136,15 +136,44 @@ Status: ☐ belum · ◐ dikerjakan · ☑ selesai. Perbarui tanda saat langkah 
 - Belum dikerjakan: uji browser Playwright belum masuk CI; lupa kata sandi/email, gateway pembayaran
   nyata, gambar fallback Open Graph, dan pembersih berkas unggahan yatim belum ada.
 
+## Iterasi akun, reset kata sandi & hapus undangan (batch 2)
+- Permintaan: "apalagi yang kurang" → "yaa push lalu gas". Commit batch 1 (`9c4b407`) di-push ke
+  `origin/main`, lalu dikerjakan batch 2: lupa kata sandi (outbox), ganti kata sandi, hapus undangan.
+- DB: migrasi `004_reset_sandi.sql` (tabel `reset_sandi`: id = hash token, pengguna_id,
+  kedaluwarsa_pada, dipakai_pada, dibuat_pada + indeks; `.down.sql` tersedia).
+- Server: `server/layanan/email.js` (outbox `.txt` di `UNDARA_OUTBOX`, bawaan `data/outbox`),
+  `server/http.js` (`asalPublik` dipakai juga oleh `server/statis.js` + env `UNDARA_URL_PUBLIK`),
+  `server/layanan/auth.js` (`buatTokenReset`, `resetSandi`, `gantiSandi`,
+  `bersihkanResetKedaluwarsa`; token 60 menit, sekali pakai, permintaan baru membatalkan yang lama,
+  reset/ganti sandi mencabut sesi lama & token reset lain), `server/rute/auth.js`
+  (`POST /app/api/auth/lupa-sandi`, `/reset-sandi`, `/ganti-sandi`; jawaban lupa sandi anti-enumerasi;
+  `UNDARA_MODE_DEV=1` mengembalikan pratinjau tautan; rate limit 5/jam per email, 20/jam per IP,
+  30/15 menit reset, 5 salah/15 menit ganti sandi), `server/layanan/pesanan.js`
+  (`hapusUndanganMilik`; tolak undangan aktif/berbayar, hapus RSVP + pesanan/pembayaran belum lunas),
+  `server/rute/pelanggan.js` (`DELETE /app/api/undangan/:id`), `server/app.js` (konteks
+  `folderOutbox`, `modeDev`, `urlPublik`), `skrip/dev.mjs` (menyetel `UNDARA_MODE_DEV=1`).
+- Frontend: `src/platform/masuk.js` (mode `lupa`, tautan `Lupa kata sandi?`, info `?reset=1`),
+  `reset-sandi.html` + `src/platform/reset.js` (halaman reset baru; input Vite ditambah),
+  `src/platform/akun.js` (panel Keamanan akun), `dashboard.js` (tombol Hapus + dialog konfirmasi +
+  panel Keamanan akun), `admin.js` (panel Keamanan akun di Ringkasan), `kerja.css` (`.form-akun`).
+- Tes: `tests/akun.test.js` (16 kasus) + `tests/bantu.js` (folder outbox sementara & opsi `modeDev`)
+  → **110 tes**. `skrip/uji-browser.mjs` +14 cek (ganti sandi salah/berhasil, reset token tidak sah,
+  lupa sandi + tautan outbox/mode dev, reset sukses + info masuk + login sandi baru, hapus draf +
+  dialog, login sandi baru, panel keamanan admin; 4xx validasi tidak lagi dihitung galat konsol) →
+  **87/87 lulus**; admin 8/8.
+- Batasan yang tetap ada: email baru ke folder outbox (belum SMTP), belum ada verifikasi email,
+  hapus akun/profil, 2FA, audit log; undangan berbayar tidak bisa dihapus pelanggan.
+
 ## Catatan verifikasi akhir
-- `npm test`: 94 lulus, 0 gagal (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS, unggahan
-  foto, ekspor CSV & pencarian/paginasi, statis, E2E + Open Graph, kontras UI + semua berkas tema,
-  kode).
-- `node skrip/uji-browser.mjs`: 73/73 lulus; `node skrip/uji-browser-admin.mjs`: 8/8 lulus
+- `npm test`: 110 lulus, 0 gagal (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS, unggahan
+  foto, ekspor CSV & pencarian/paginasi, akun/reset/ganti sandi/hapus undangan, statis, E2E + Open
+  Graph, kontras UI + semua berkas tema, kode).
+- `node skrip/uji-browser.mjs`: 87/87 lulus; `node skrip/uji-browser-admin.mjs`: 8/8 lulus
   (termasuk: 6 templat + 3 gaya di beranda, ganti tema/gaya & sembunyikan/pindah bagian di editor
   langsung terlihat di pratinjau, halaman tamu memakai tema/gaya/urutan pilihan pelanggan, lencana
   hero mengikuti suasana, panggung demo mengganti tema & gaya, unggah foto galeri, Open Graph,
-  tautan bagikan tamu, Unduh CSV RSVP, cari/pager/saringan admin).
+  tautan bagikan tamu, Unduh CSV RSVP, cari/pager/saringan admin, ganti sandi, lupa/reset sandi,
+  hapus undangan draf).
 - Tangkapan layar 1440 px & 375 px diperiksa untuk hero baru, kartu templat ringkas, langkah kerja,
   paket harga, panggung demo tema/gaya, FAQ, ajakan, editor (bagian Tampilan), galeri, dan undangan
   tamu dengan tiga kombinasi tema/gaya. Tanpa scroll horizontal di 1440/1280/375 px; reduced-motion

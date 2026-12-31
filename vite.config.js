@@ -25,6 +25,7 @@ const halamanPlatform = {
   utama: path.join(akar, "index.html"),
   galeri: path.join(akar, "galeri.html"),
   masuk: path.join(akar, "masuk.html"),
+  "reset-sandi": path.join(akar, "reset-sandi.html"),
   editor: path.join(akar, "editor.html"),
   checkout: path.join(akar, "checkout.html"),
   bayar: path.join(akar, "bayar.html"),
