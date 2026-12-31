@@ -7,14 +7,44 @@ import { bacaFitur, templatPublik, paketPublik } from './publik.js';
 import { GAYA_TEMPLAT } from '../layanan/undangan.js';
 import { pesananLengkap } from '../layanan/pesanan.js';
 import { refundOlehAdmin } from '../layanan/pembayaran.js';
-import { ringkasRsvp, daftarRsvp } from '../layanan/rsvp.js';
+import { ringkasRsvp, daftarRsvp, semuaRsvp } from '../layanan/rsvp.js';
+import { csvRsvp, kirimCsv } from '../layanan/csv.js';
 
 const POLA_KODE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const STATUS_PESANAN = ['menunggu_bayar', 'dibayar', 'kedaluwarsa', 'dikembalikan', 'dibatalkan'];
+const BATAS_DAFTAR_MAKS = 100;
+const BATAS_LEGACY = 500;
 
 function wajibAdmin(ctx) {
   if (!ctx.pengguna) throw new HttpError(401, 'Silakan masuk terlebih dahulu.');
   if (ctx.pengguna.peran !== 'admin') throw new HttpError(403, 'Halaman ini hanya untuk admin.');
   return ctx.pengguna;
+}
+
+/* Pola LIKE aman: %, _, dan \ dari kata kunci di-escape agar dicari sebagai teks biasa. */
+function polaLike(kata) {
+  return '%' + kata.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+}
+
+/* Parameter daftar admin: q (cari), halaman, batas (1..100), status (khusus pesanan).
+   Tanpa parameter apa pun -> perilaku lama: 500 baris terbaru tanpa paginasi. */
+function opsiDaftar(query) {
+  const ada = ['q', 'halaman', 'batas', 'status'].some((k) => query.has(k));
+  if (!ada) return { q: '', halaman: 1, batas: BATAS_LEGACY, offset: 0, status: '', paginasi: false };
+  const q = String(query.get('q') || '').trim().slice(0, 80);
+  let batas = Number.parseInt(query.get('batas') || '', 10);
+  if (!Number.isFinite(batas) || batas < 1) batas = 10;
+  batas = Math.min(batas, BATAS_DAFTAR_MAKS);
+  let halaman = Number.parseInt(query.get('halaman') || '', 10);
+  if (!Number.isFinite(halaman) || halaman < 1) halaman = 1;
+  const status = String(query.get('status') || '').trim();
+  return { q, halaman, batas, offset: (halaman - 1) * batas, status, paginasi: true };
+}
+
+function posisiHalaman(opsi, total) {
+  const halaman_total = Math.max(1, Math.ceil(total / opsi.batas));
+  const halaman = Math.min(opsi.halaman, halaman_total);
+  return { halaman, halaman_total, offset: (halaman - 1) * opsi.batas };
 }
 
 function kodeValid(nilai, label) {
@@ -165,11 +195,27 @@ export function daftarkanRute(router, { db, konteks }) {
   // ---------- Pesanan ----------
   router.tambah('GET', '/app/api/admin/pesanan', async (req, res, ctx) => {
     wajibAdmin(ctx);
+    const opsi = opsiDaftar(ctx.query);
+    const syarat = [];
+    const nilai = [];
+    if (opsi.q) {
+      const pola = polaLike(opsi.q);
+      syarat.push("(p.nomor LIKE ? ESCAPE '\\' OR u.nama LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\' OR un.slug LIKE ? ESCAPE '\\' OR un.judul LIKE ? ESCAPE '\\')");
+      nilai.push(pola, pola, pola, pola, pola);
+    }
+    if (opsi.status && opsi.status !== 'semua') {
+      if (!STATUS_PESANAN.includes(opsi.status)) throw new HttpError(422, 'Status pesanan tidak dikenal.', { kolom: 'status' });
+      syarat.push('(p.status = ? OR EXISTS (SELECT 1 FROM pembayaran pb WHERE pb.pesanan_id = p.id AND pb.status = ?))');
+      nilai.push(opsi.status, opsi.status);
+    }
+    const klausa = syarat.length ? 'WHERE ' + syarat.join(' AND ') : '';
+    const sumber = `FROM pesanan p JOIN pengguna u ON u.id = p.pengguna_id JOIN undangan un ON un.id = p.undangan_id ${klausa}`;
+    const total = db.prepare(`SELECT COUNT(*) AS n ${sumber}`).get(...nilai).n;
+    const posisi = posisiHalaman(opsi, total);
     const daftar = db.prepare(`SELECT p.*, u.nama AS pengguna_nama, u.email AS pengguna_email, un.slug AS undangan_slug, un.judul AS undangan_judul
-      FROM pesanan p JOIN pengguna u ON u.id = p.pengguna_id JOIN undangan un ON un.id = p.undangan_id
-      ORDER BY p.dibuat_pada DESC, p.id DESC LIMIT 500`).all()
+      ${sumber} ORDER BY p.dibuat_pada DESC, p.id DESC LIMIT ? OFFSET ?`).all(...nilai, opsi.batas, posisi.offset)
       .map((o) => ({ ...pesananLengkap(db, o), pengguna_nama: o.pengguna_nama, pengguna_email: o.pengguna_email, undangan_slug: o.undangan_slug, undangan_judul: o.undangan_judul }));
-    return [200, { pesanan: daftar }];
+    return [200, { pesanan: daftar, total, halaman: posisi.halaman, batas: opsi.batas, halaman_total: posisi.halaman_total }];
   });
 
   router.tambah('POST', '/app/api/admin/pesanan/:id/refund', async (req, res, ctx) => {
@@ -197,10 +243,21 @@ export function daftarkanRute(router, { db, konteks }) {
   // ---------- Undangan & RSVP ----------
   router.tambah('GET', '/app/api/admin/undangan', async (req, res, ctx) => {
     wajibAdmin(ctx);
+    const opsi = opsiDaftar(ctx.query);
+    const syarat = [];
+    const nilai = [];
+    if (opsi.q) {
+      const pola = polaLike(opsi.q);
+      syarat.push("(un.slug LIKE ? ESCAPE '\\' OR un.judul LIKE ? ESCAPE '\\' OR u.nama LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\' OR t.nama LIKE ? ESCAPE '\\')");
+      nilai.push(pola, pola, pola, pola, pola);
+    }
+    const klausa = syarat.length ? 'WHERE ' + syarat.join(' AND ') : '';
+    const sumber = `FROM undangan un JOIN pengguna u ON u.id = un.pengguna_id JOIN templat t ON t.id = un.templat_id ${klausa}`;
+    const total = db.prepare(`SELECT COUNT(*) AS n ${sumber}`).get(...nilai).n;
+    const posisi = posisiHalaman(opsi, total);
     const daftar = db.prepare(`SELECT un.id, un.slug, un.status, un.judul, un.aktif_sampai, un.dibuat_pada, u.nama AS pengguna_nama, u.email AS pengguna_email, t.nama AS templat_nama
-      FROM undangan un JOIN pengguna u ON u.id = un.pengguna_id JOIN templat t ON t.id = un.templat_id
-      ORDER BY un.dibuat_pada DESC, un.id DESC LIMIT 500`).all();
-    return [200, { undangan: daftar }];
+      ${sumber} ORDER BY un.dibuat_pada DESC, un.id DESC LIMIT ? OFFSET ?`).all(...nilai, opsi.batas, posisi.offset);
+    return [200, { undangan: daftar, total, halaman: posisi.halaman, batas: opsi.batas, halaman_total: posisi.halaman_total }];
   });
 
   router.tambah('GET', '/app/api/admin/undangan/:id/rsvp', async (req, res, ctx) => {
@@ -208,6 +265,14 @@ export function daftarkanRute(router, { db, konteks }) {
     const undangan = db.prepare('SELECT id, slug, judul FROM undangan WHERE id = ?').get(ctx.params.id);
     if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
     return [200, { undangan, ringkasan: ringkasRsvp(db, undangan.id), daftar: daftarRsvp(db, undangan.id, 1000) }];
+  });
+
+  router.tambah('GET', '/app/api/admin/undangan/:id/rsvp.csv', async (req, res, ctx) => {
+    wajibAdmin(ctx);
+    const undangan = db.prepare('SELECT id, slug FROM undangan WHERE id = ?').get(ctx.params.id);
+    if (!undangan) throw new HttpError(404, 'Undangan tidak ditemukan.');
+    kirimCsv(res, `rsvp-${undangan.slug}.csv`, csvRsvp(semuaRsvp(db, undangan.id)));
+    return null;
   });
 
   // ---------- Akun admin ----------

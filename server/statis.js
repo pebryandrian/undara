@@ -40,7 +40,64 @@ const CSP_DASAR = [
 const CSP = CSP_DASAR + "; frame-ancestors 'none'";
 const CSP_UNDANGAN = CSP_DASAR + "; frame-ancestors 'self'";
 
-export function buatPelayanStatis(folder) {
+const SLUG_UNDANGAN = /^\/u\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/;
+const POLA_FOTO_UNGGAHAN = /^\/unggahan\/[a-f0-9]{32}\.(?:jpg|png|webp)$/;
+
+function escHtml(nilai) {
+  return String(nilai == null ? '' : nilai).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* Data ringkas undangan aktif untuk meta pratinjau tautan (Open Graph / Twitter Card). */
+function metaUndangan(db, slug) {
+  if (!db) return null;
+  let row;
+  try {
+    row = db.prepare(`SELECT u.slug, u.data, u.status FROM undangan u WHERE u.slug = ?`).get(slug);
+  } catch { return null; }
+  if (!row || row.status !== 'aktif') return null;
+  let d;
+  try { d = JSON.parse(row.data); } catch { return null; }
+  const w = (d.mempelai && d.mempelai.wanita) || {};
+  const p = (d.mempelai && d.mempelai.pria) || {};
+  const kiri = String(w.panggilan || w.nama || '').trim();
+  const kanan = String(p.panggilan || p.nama || '').trim();
+  if (!kiri && !kanan) return null;
+  const pasangan = `${kiri || 'Mempelai'} & ${kanan || 'Mempelai'}`;
+  const tanggal = String((d.acara && d.acara.tanggal) || '').trim();
+  const judul = String(d.judul || '').trim() || `Undangan Pernikahan ${pasangan}`;
+  const deskripsi = String(d.deskripsi || '').trim()
+    || `Undangan pernikahan ${pasangan}${tanggal ? ' — ' + tanggal : ''}. Buka tautan untuk melihat acara dan mengirim konfirmasi kehadiran.`;
+  const galeri = Array.isArray(d.galeri) ? d.galeri : [];
+  const foto = galeri.find((g) => g && typeof g.src === 'string' && g.src.trim());
+  const sumber = foto ? foto.src.trim() : '';
+  const gambar = POLA_FOTO_UNGGAHAN.test(sumber) || /^https:\/\//.test(sumber) ? sumber : '';
+  return { judul, deskripsi, gambar, altGambar: (foto && foto.alt) || pasangan, slug: row.slug };
+}
+
+function sisipkanMeta(html, meta, origin) {
+  const j = escHtml(meta.judul);
+  const d = escHtml(meta.deskripsi);
+  const url = escHtml(`${origin}/u/${meta.slug}`);
+  const gambar = meta.gambar ? (/^https:\/\//.test(meta.gambar) ? meta.gambar : origin + meta.gambar) : '';
+  html = html.replace(/<title>[^<]*<\/title>/i, `<title>${j}</title>`);
+  html = html.replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${d}">`);
+  const tambahan = [
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="Undara">`,
+    `<meta property="og:title" content="${j}">`,
+    `<meta property="og:description" content="${d}">`,
+    `<meta property="og:url" content="${url}">`,
+    gambar ? `<meta property="og:image" content="${escHtml(gambar)}">` : '',
+    gambar ? `<meta property="og:image:alt" content="${escHtml(meta.altGambar)}">` : '',
+    `<meta name="twitter:card" content="${gambar ? 'summary_large_image' : 'summary'}">`,
+    `<meta name="twitter:title" content="${j}">`,
+    `<meta name="twitter:description" content="${d}">`,
+    gambar ? `<meta name="twitter:image" content="${escHtml(gambar)}">` : '',
+  ].filter(Boolean).join('\n  ');
+  return html.replace('</head>', `  ${tambahan}\n</head>`);
+}
+
+export function buatPelayanStatis(folder, { db = null, aman = false } = {}) {
   const akar = path.resolve(folder);
 
   function berkasAman(relatif) {
@@ -82,6 +139,25 @@ export function buatPelayanStatis(folder) {
       'Cache-Control': rel.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
     };
     if (ekstensi === '.html') kepala['Content-Security-Policy'] = rel === '/u.html' ? CSP_UNDANGAN : CSP;
+    // Halaman tamu /u/<slug>: sisipkan judul, deskripsi, dan Open Graph sesuai data undangan agar
+    // pratinjau tautan di WhatsApp/media sosial menampilkan nama mempelai dan foto galeri pertama.
+    const slugCocok = rel === '/u.html' ? SLUG_UNDANGAN.exec(url.pathname) : null;
+    if (slugCocok) {
+      const meta = metaUndangan(db, slugCocok[1]);
+      if (meta) {
+        let html;
+        try { html = fs.readFileSync(target, 'utf8'); } catch { return false; }
+        const hostMentah = String(req.headers.host || 'localhost');
+        const host = /^[a-z0-9.\-:[\]]+$/i.test(hostMentah) ? hostMentah : 'localhost';
+        const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+        const proto = protoHeader === 'https' || protoHeader === 'http' ? protoHeader : (aman ? 'https' : 'http');
+        const isi = Buffer.from(sisipkanMeta(html, meta, `${proto}://${host}`), 'utf8');
+        res.writeHead(200, { ...kepala, 'Content-Length': isi.length });
+        if (req.method === 'HEAD') { res.end(); return true; }
+        res.end(isi);
+        return true;
+      }
+    }
     res.writeHead(200, kepala);
     if (req.method === 'HEAD') { res.end(); return true; }
     await new Promise((resolve) => {

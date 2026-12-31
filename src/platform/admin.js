@@ -6,6 +6,10 @@ import { mulaiGerak } from './gerak.js';
 
 let pengguna = null;
 let tabAktif = 'ringkasan';
+const BATAS_ADMIN = 10;
+const statePesanan = { q: '', halaman: 1, status: 'semua' };
+const stateUndangan = { q: '', halaman: 1 };
+let petaPesanan = new Map();
 
 const TAB = [
   { id: 'ringkasan', label: 'Ringkasan' },
@@ -35,6 +39,38 @@ function bukaDialog({ judul, isi, aksi }) {
   const fokus = kotak.querySelector('input, select, textarea, button');
   if (fokus) fokus.focus();
   return { tutup, kotak };
+}
+
+/* Formulir pencarian admin: kirim langsung saat Enter/tombol Cari, atau otomatis setelah berhenti mengetik. */
+function formCariAdmin({ id, nilai = '', placeholder, saatCari }) {
+  const input = h('input', {
+    type: 'search', id, name: 'q', value: nilai, maxlength: 80, placeholder, autocomplete: 'off',
+    'aria-label': placeholder,
+  });
+  const tombol = h('button', { type: 'submit', class: 'tombol tombol-garis tombol-kecil' }, 'Cari');
+  const form = h('form', { class: 'admin-cari', role: 'search' }, input, tombol);
+  let pewaktu = null;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    clearTimeout(pewaktu);
+    saatCari(input.value.trim());
+  });
+  input.addEventListener('input', () => {
+    clearTimeout(pewaktu);
+    pewaktu = setTimeout(() => saatCari(input.value.trim()), 350);
+  });
+  return { form, input };
+}
+
+/* Navigasi halaman daftar admin. */
+function pagerAdmin({ halaman, halamanTotal, total, satuan, saatHal }) {
+  const info = h('span', { class: 'pager-info', id: 'pager-info', role: 'status', 'aria-live': 'polite' },
+    `${total} ${satuan} · Hal ${halaman} dari ${halamanTotal}`);
+  const mundur = h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', id: 'pager-mundur', disabled: halaman <= 1, 'aria-label': 'Halaman sebelumnya' }, '‹ Sebelumnya');
+  const maju = h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', id: 'pager-maju', disabled: halaman >= halamanTotal, 'aria-label': 'Halaman berikutnya' }, 'Berikutnya ›');
+  mundur.addEventListener('click', () => { if (halaman > 1) saatHal(halaman - 1); });
+  maju.addEventListener('click', () => { if (halaman < halamanTotal) saatHal(halaman + 1); });
+  return h('div', { class: 'pager', 'aria-label': 'Navigasi halaman' }, info, h('div', { class: 'pager-tombol' }, mundur, maju));
 }
 
 /* ---------- Ringkasan ---------- */
@@ -322,19 +358,30 @@ function bukaRefund(o) {
 }
 
 async function tabPesanan(wadah) {
-  wadah.replaceChildren(keadaanMemuat('Memuat pesanan…'));
-  let data;
-  try { data = await api('/app/api/admin/pesanan'); } catch (err) { wadah.replaceChildren(keadaanGalat(err.message)); return; }
-  const daftar = data.pesanan || [];
-  const saring = wadah.dataset.saringPesanan || 'semua';
-  const tampil = saring === 'semua' ? daftar : daftar.filter((o) => o.status === saring || o.pembayaran.some((p) => p.status === saring));
+  wadah.replaceChildren();
+  const state = statePesanan;
+  let urutan = 0;
 
-  const tombolSaring = h('div', { class: 'saring', role: 'group', 'aria-label': 'Saring pesanan', style: 'margin-bottom: 16px' },
-    [['semua', 'Semua'], ['menunggu_bayar', 'Menunggu bayar'], ['dibayar', 'Dibayar'], ['kedaluwarsa', 'Kedaluwarsa'], ['dikembalikan', 'Dikembalikan'], ['dibatalkan', 'Dibatalkan']].map(([k, l]) => {
-      const b = h('button', { type: 'button', 'aria-pressed': saring === k ? 'true' : 'false' }, l);
-      b.addEventListener('click', () => { wadah.dataset.saringPesanan = k; tabPesanan(wadah); });
-      return b;
-    }));
+  const { form: formCari } = formCariAdmin({
+    id: 'cari-pesanan', nilai: state.q, placeholder: 'Cari nomor, nama, email, atau slug…',
+    saatCari: (nilai) => { if (nilai === state.q) return; state.q = nilai; state.halaman = 1; muat(); },
+  });
+
+  const tombolSaring = [];
+  const saring = h('div', { class: 'saring', role: 'group', 'aria-label': 'Saring status pesanan', style: 'margin-bottom: 16px' });
+  for (const [k, l] of [['semua', 'Semua'], ['menunggu_bayar', 'Menunggu bayar'], ['dibayar', 'Dibayar'], ['kedaluwarsa', 'Kedaluwarsa'], ['dikembalikan', 'Dikembalikan'], ['dibatalkan', 'Dibatalkan']]) {
+    const b = h('button', { type: 'button', 'aria-pressed': state.status === k ? 'true' : 'false' }, l);
+    b.addEventListener('click', () => {
+      state.status = k; state.halaman = 1;
+      tombolSaring.forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      muat();
+    });
+    tombolSaring.push(b);
+    saring.append(b);
+  }
+
+  const hasil = h('div');
+  wadah.replaceChildren(formCari, saring, hasil);
 
   function aksiPesanan(o) {
     const aksi = [];
@@ -348,56 +395,99 @@ async function tabPesanan(wadah) {
     return h('span', { class: 'sel-aksi' }, aksi.length ? aksi : h('span', { class: 'kecil redup' }, '—'));
   }
 
-  wadah.replaceChildren(
-    tombolSaring,
-    h('div', { class: 'panel' },
-      h('div', { class: 'panel-kepala' }, h('h2', null, `Pesanan (${tampil.length})`), h('span', { class: 'kecil redup' }, 'Terbaru di atas · maksimal 500')),
-      tampil.length ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
-        h('thead', null, h('tr', null, h('th', null, 'Nomor & tanggal'), h('th', null, 'Pelanggan'), h('th', null, 'Undangan'), h('th', null, 'Paket'), h('th', null, 'Harga'), h('th', null, 'Status'), h('th', null, 'Pembayaran'), h('th', null, 'Aksi'))),
-        h('tbody', null, tampil.map((o) => h('tr', null,
-          h('td', null, h('strong', null, o.nomor), h('br'), h('span', { class: 'kecil redup' }, `Dibuat ${tanggalPendek(o.dibuat_pada)}`), o.dibayar_pada ? h('br') : null, o.dibayar_pada ? h('span', { class: 'kecil redup' }, `Dibayar ${tanggalPendek(o.dibayar_pada)}`) : null),
-          h('td', null, o.pengguna_nama, h('br'), h('span', { class: 'kecil redup' }, o.pengguna_email)),
-          h('td', null, h('a', { href: `/u/${o.undangan_slug}`, target: '_blank', rel: 'noopener' }, '/' + o.undangan_slug), h('br'), h('span', { class: 'kecil redup' }, LABEL_STATUS[o.undangan.status] || o.undangan.status)),
-          h('td', null, o.paket_nama, h('br'), h('span', { class: 'kecil redup' }, `${o.masa_aktif_hari} hari · ${o.batas_foto} foto`)),
-          h('td', null, rupiah(o.harga)),
-          h('td', null, lencana(o.status), o.catatan ? h('div', { class: 'kecil redup', style: 'white-space: normal; max-width: 30ch; margin-top: 4px; text-align: left' }, o.catatan) : null),
-          h('td', null, o.pembayaran.length ? o.pembayaran.map((p) => h('div', { style: 'margin-bottom: 4px' }, lencana(p.status), ' ', h('span', { class: 'kecil redup' }, `${rupiah(p.jumlah)} · ${p.penyedia}`), p.alasan_gagal ? h('div', { class: 'kecil redup', style: 'white-space: normal; max-width: 28ch; text-align: left' }, p.alasan_gagal) : null)) : h('span', { class: 'kecil redup' }, 'Belum ada')),
-          h('td', null, aksiPesanan(o))
-        )))
-      )) : h('div', { class: 'panel-isi' }, keadaanKosong('Tidak ada pesanan di saringan ini', 'Ubah saringan untuk melihat pesanan dengan status lain.', null)),
-      h('div', { class: 'panel-isi', style: 'border-top: 1px solid var(--garis)' },
-        h('p', { class: 'kecil redup', style: 'margin:0' }, 'Refund di mode sandbox langsung dianggap selesai: pembayaran dan pesanan berstatus dikembalikan, undangan dinonaktifkan. Refund juga tersedia untuk pesanan kedaluwarsa yang pembayarannya telat masuk.'))
-    )
-  );
+  async function muat() {
+    const saya = ++urutan;
+    hasil.replaceChildren(keadaanMemuat('Memuat pesanan…'));
+    const params = new URLSearchParams({ batas: String(BATAS_ADMIN), halaman: String(state.halaman) });
+    if (state.q) params.set('q', state.q);
+    if (state.status !== 'semua') params.set('status', state.status);
+    let data;
+    try { data = await api('/app/api/admin/pesanan?' + params.toString()); }
+    catch (err) { if (saya === urutan) hasil.replaceChildren(keadaanGalat(err.message)); return; }
+    if (saya !== urutan) return;
+    const daftar = data.pesanan || [];
+    petaPesanan = new Map(daftar.map((o) => [o.id, o]));
+    const total = Number(data.total) || 0;
+    const halaman = data.halaman || 1;
+    const halamanTotal = data.halaman_total || 1;
+    hasil.replaceChildren(
+      h('div', { class: 'panel' },
+        h('div', { class: 'panel-kepala' }, h('h2', null, `Pesanan (${total})`), h('span', { class: 'kecil redup' }, `Terbaru di atas · ${BATAS_ADMIN} per halaman`)),
+        daftar.length ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
+          h('thead', null, h('tr', null, h('th', null, 'Nomor & tanggal'), h('th', null, 'Pelanggan'), h('th', null, 'Undangan'), h('th', null, 'Paket'), h('th', null, 'Harga'), h('th', null, 'Status'), h('th', null, 'Pembayaran'), h('th', null, 'Aksi'))),
+          h('tbody', null, daftar.map((o) => h('tr', null,
+            h('td', null, h('strong', null, o.nomor), h('br'), h('span', { class: 'kecil redup' }, `Dibuat ${tanggalPendek(o.dibuat_pada)}`), o.dibayar_pada ? h('br') : null, o.dibayar_pada ? h('span', { class: 'kecil redup' }, `Dibayar ${tanggalPendek(o.dibayar_pada)}`) : null),
+            h('td', null, o.pengguna_nama, h('br'), h('span', { class: 'kecil redup' }, o.pengguna_email)),
+            h('td', null, h('a', { href: `/u/${o.undangan_slug}`, target: '_blank', rel: 'noopener' }, '/' + o.undangan_slug), h('br'), h('span', { class: 'kecil redup' }, LABEL_STATUS[o.undangan.status] || o.undangan.status)),
+            h('td', null, o.paket_nama, h('br'), h('span', { class: 'kecil redup' }, `${o.masa_aktif_hari} hari · ${o.batas_foto} foto`)),
+            h('td', null, rupiah(o.harga)),
+            h('td', null, lencana(o.status), o.catatan ? h('div', { class: 'kecil redup', style: 'white-space: normal; max-width: 30ch; margin-top: 4px; text-align: left' }, o.catatan) : null),
+            h('td', null, o.pembayaran.length ? o.pembayaran.map((p) => h('div', { style: 'margin-bottom: 4px' }, lencana(p.status), ' ', h('span', { class: 'kecil redup' }, `${rupiah(p.jumlah)} · ${p.penyedia}`), p.alasan_gagal ? h('div', { class: 'kecil redup', style: 'white-space: normal; max-width: 28ch; text-align: left' }, p.alasan_gagal) : null)) : h('span', { class: 'kecil redup' }, 'Belum ada')),
+            h('td', null, aksiPesanan(o))
+          )))
+        )) : h('div', { class: 'panel-isi' }, keadaanKosong('Tidak ada pesanan yang cocok', 'Ubah kata kunci pencarian atau saringan status untuk melihat pesanan lain.', null)),
+        pagerAdmin({ halaman, halamanTotal, total, satuan: 'pesanan', saatHal: (h) => { state.halaman = h; muat(); } }),
+        h('div', { class: 'panel-isi', style: 'border-top: 1px solid var(--garis)' },
+          h('p', { class: 'kecil redup', style: 'margin:0' }, 'Refund di mode sandbox langsung dianggap selesai: pembayaran dan pesanan berstatus dikembalikan, undangan dinonaktifkan. Refund juga tersedia untuk pesanan kedaluwarsa yang pembayarannya telat masuk.'))
+      )
+    );
+  }
+
+  await muat();
 }
 
 /* ---------- Undangan & RSVP ---------- */
 async function tabUndangan(wadah) {
-  wadah.replaceChildren(keadaanMemuat('Memuat undangan…'));
-  let data;
-  try { data = await api('/app/api/admin/undangan'); } catch (err) { wadah.replaceChildren(keadaanGalat(err.message)); return; }
-  const daftar = data.undangan || [];
-  wadah.replaceChildren(
-    h('div', { class: 'panel' },
-      h('div', { class: 'panel-kepala' }, h('h2', null, `Undangan (${daftar.length})`), h('span', { class: 'kecil redup' }, 'Tekan Lihat RSVP untuk rekap kehadiran & ucapan')),
-      daftar.length ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
-        h('thead', null, h('tr', null, h('th', null, 'Undangan'), h('th', null, 'Pelanggan'), h('th', null, 'Templat'), h('th', null, 'Status'), h('th', null, 'Aktif sampai'), h('th', null, 'Aksi'))),
-        h('tbody', null, daftar.map((u) => h('tr', null,
-          h('td', null, h('strong', null, u.judul || u.slug), h('br'), h('code', { class: 'kecil' }, '/u/' + u.slug)),
-          h('td', null, u.pengguna_nama, h('br'), h('span', { class: 'kecil redup' }, u.pengguna_email)),
-          h('td', null, u.templat_nama),
-          h('td', null, lencana(u.status)),
-          h('td', null, u.aktif_sampai ? tanggalPendek(u.aktif_sampai) : '—'),
-          h('td', null, h('span', { class: 'sel-aksi' },
-            h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', dataset: { lihatRsvp: u.id } }, 'Lihat RSVP')
-          ))
-        )))
-      )) : h('div', { class: 'panel-isi' }, keadaanKosong('Belum ada undangan', 'Undangan pelanggan akan muncul di sini setelah mereka mulai membuat undangan.', null))
-    )
-  );
+  wadah.replaceChildren();
+  const state = stateUndangan;
+  let urutan = 0;
+
+  const { form: formCari } = formCariAdmin({
+    id: 'cari-undangan', nilai: state.q, placeholder: 'Cari slug, judul, pelanggan, atau templat…',
+    saatCari: (nilai) => { if (nilai === state.q) return; state.q = nilai; state.halaman = 1; muat(); },
+  });
+
+  const hasil = h('div');
+  wadah.replaceChildren(formCari, hasil);
+
+  async function muat() {
+    const saya = ++urutan;
+    hasil.replaceChildren(keadaanMemuat('Memuat undangan…'));
+    const params = new URLSearchParams({ batas: String(BATAS_ADMIN), halaman: String(state.halaman) });
+    if (state.q) params.set('q', state.q);
+    let data;
+    try { data = await api('/app/api/admin/undangan?' + params.toString()); }
+    catch (err) { if (saya === urutan) hasil.replaceChildren(keadaanGalat(err.message)); return; }
+    if (saya !== urutan) return;
+    const daftar = data.undangan || [];
+    const total = Number(data.total) || 0;
+    const halaman = data.halaman || 1;
+    const halamanTotal = data.halaman_total || 1;
+    hasil.replaceChildren(
+      h('div', { class: 'panel' },
+        h('div', { class: 'panel-kepala' }, h('h2', null, `Undangan (${total})`), h('span', { class: 'kecil redup' }, 'Tekan Lihat RSVP untuk rekap kehadiran, ucapan & unduh CSV')),
+        daftar.length ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
+          h('thead', null, h('tr', null, h('th', null, 'Undangan'), h('th', null, 'Pelanggan'), h('th', null, 'Templat'), h('th', null, 'Status'), h('th', null, 'Aktif sampai'), h('th', null, 'Aksi'))),
+          h('tbody', null, daftar.map((u) => h('tr', null,
+            h('td', null, h('strong', null, u.judul || u.slug), h('br'), h('code', { class: 'kecil' }, '/u/' + u.slug)),
+            h('td', null, u.pengguna_nama, h('br'), h('span', { class: 'kecil redup' }, u.pengguna_email)),
+            h('td', null, u.templat_nama),
+            h('td', null, lencana(u.status)),
+            h('td', null, u.aktif_sampai ? tanggalPendek(u.aktif_sampai) : '—'),
+            h('td', null, h('span', { class: 'sel-aksi' },
+              h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', dataset: { lihatRsvp: u.id } }, 'Lihat RSVP')
+            ))
+          )))
+        )) : h('div', { class: 'panel-isi' }, keadaanKosong('Tidak ada undangan yang cocok', 'Ubah kata kunci pencarian atau kosongkan kolom cari untuk melihat semua undangan.', null)),
+        pagerAdmin({ halaman, halamanTotal, total, satuan: 'undangan', saatHal: (h) => { state.halaman = h; muat(); } })
+      )
+    );
+  }
+
+  await muat();
 }
 
-function bukaRsvp(ringkasan, daftar) {
+function bukaRsvp(undangan, ringkasan, daftar) {
   const isi = h('div', null,
     h('p', null, h('strong', null, `${ringkasan.hadir} tamu hadir`), ` · ${ringkasan.total_tamu} orang · ${ringkasan.tidak_hadir} mendoakan dari jauh · ${ringkasan.total} RSVP`),
     daftar.length
@@ -410,8 +500,9 @@ function bukaRsvp(ringkasan, daftar) {
       )))
       : h('p', { class: 'redup' }, 'Belum ada RSVP untuk undangan ini.')
   );
+  const unduh = h('a', { class: 'tombol', href: `/app/api/admin/undangan/${encodeURIComponent(undangan.id)}/rsvp.csv`, download: '' }, 'Unduh CSV');
   const tutup = h('button', { type: 'button', class: 'tombol tombol-garis' }, 'Tutup');
-  const dlg = bukaDialog({ judul: 'Rekap RSVP', isi, aksi: [tutup] });
+  const dlg = bukaDialog({ judul: 'Rekap RSVP', isi, aksi: [unduh, tutup] });
   tutup.addEventListener('click', dlg.tutup);
 }
 
@@ -460,9 +551,9 @@ async function mulai() {
   akar.addEventListener('click', async (e) => {
     const r = e.target.closest('[data-refund]');
     if (r) {
-      const daftar = (await api('/app/api/admin/pesanan')).pesanan;
-      const o = daftar.find((x) => x.id === r.dataset.refund);
+      const o = petaPesanan.get(r.dataset.refund);
       if (o) bukaRefund(o);
+      else beritahu('Pesanan tidak ditemukan. Muat ulang tab Pesanan.', { galat: true });
       return;
     }
     const k = e.target.closest('[data-kedaluwarsa]');
@@ -479,7 +570,7 @@ async function mulai() {
     if (v) {
       try {
         const data = await api(`/app/api/admin/undangan/${encodeURIComponent(v.dataset.lihatRsvp)}/rsvp`);
-        bukaRsvp(data.ringkasan, data.daftar || []);
+        bukaRsvp(data.undangan, data.ringkasan, data.daftar || []);
       } catch (err) { beritahu(err.message, { galat: true }); }
     }
   });

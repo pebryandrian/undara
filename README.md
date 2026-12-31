@@ -5,10 +5,13 @@ Pelanggan mendaftar, memilih satu dari enam templat, mengisi data acara sambil m
 langsung, mengatur sendiri tema warna, gaya sampul, serta urutan/bagian undangan lewat bagian
 **Tampilan** (seperti CMS), memilih paket, membayar, lalu membagikan satu tautan `/u/<slug>` kepada
 tamu. Tamu membuka undangan dan mengirim RSVP tanpa akun. Admin mengelola templat (termasuk tema &
-gaya bawaan), paket, pesanan, refund, dan melihat rekap RSVP.
+gaya bawaan), paket, pesanan, refund, mencari/menyaring daftar pesanan & undangan, serta melihat dan
+mengunduh rekap RSVP (CSV).
 
 Versi ini: **6 templat, 6 tema, 3 gaya sampul** (`kawung`, `polos`, `bingkai`), 2 paket, pembayaran
-**simulasi sandbox**, tanpa unggah foto (galeri memakai tautan `https://`).
+**simulasi sandbox**, unggah foto galeri (JPG/PNG/WebP, maks 5 MB) atau tempel tautan `https://`,
+pratinjau tautan WhatsApp (Open Graph), generator tautan tamu `?to=Nama`, ekspor CSV RSVP, pencarian
+& paginasi admin, serta CI GitHub Actions.
 
 - Arah produk & batasan v1: [`docs/ARAH.md`](docs/ARAH.md)
 - Desain visual: [`docs/DESAIN.md`](docs/DESAIN.md)
@@ -69,6 +72,7 @@ dipakai di lingkungan publik.
 | `UNDARA_RAHASIA_WEBHOOK` | Kunci HMAC tanda tangan webhook | nilai pengembangan (ganti di produksi) |
 | `UNDARA_ADMIN_EMAIL`, `UNDARA_ADMIN_SANDI` | Admin awal saat `db:siap`/server pertama kali jalan | kosong |
 | `UNDARA_AMAN` | `1` = tambahkan atribut `Secure` pada cookie sesi (wajib di belakang HTTPS) | kosong |
+| `UNDARA_UNGGAHAN` | Folder penyimpanan foto unggahan pelanggan (disajikan di `/unggahan/<nama>`) | `data/unggahan` |
 
 Jangan menaruh nilai rahasia di berkas yang ikut ter-commit. `.env` dan `data/` sudah masuk
 `.gitignore`.
@@ -106,9 +110,10 @@ berfungsi lewat server Node (`npm start`); di Vite buka `/u.html?pratinjau=1` un
 | `/editor?undangan=<id>` | Editor data acara + bagian Tampilan (tema, gaya, urutan/bagian) + pratinjau langsung; simpan otomatis |
 | `/checkout?undangan=<id>` | Pilih paket, ringkasan pesanan |
 | `/bayar?pesanan=<id>` | Tagihan & simulasi pembayaran sandbox (berhasil/gagal/kedaluwarsa), tautan aktif |
-| `/dashboard` | Undangan milik pengguna, status pesanan, `?undangan=<id>` membuka rekap RSVP |
-| `/admin` | Ringkasan, templat, paket & harga, pesanan & pembayaran (refund), undangan & RSVP |
-| `/u/<slug>?to=Nama` | Undangan tamu (tanpa akun) + formulir RSVP |
+| `/dashboard` | Undangan milik pengguna, status pesanan, `?undangan=<id>` membuka rekap RSVP + **Unduh CSV** |
+| `/admin` | Ringkasan, templat, paket & harga, pesanan & pembayaran (cari, saring status, paginasi, refund), undangan & RSVP (cari, paginasi, unduh CSV) |
+| `/u/<slug>?to=Nama` | Undangan tamu (tanpa akun) + formulir RSVP + tombol bagikan; HTML-nya disisipi meta Open Graph sesuai data undangan |
+| `/unggahan/<nama>` | Foto galeri hasil unggahan pelanggan (disajikan server dari `data/unggahan/`) |
 
 Undangan statis lama (`/rina-dimas/`) tetap dilayani.
 
@@ -147,6 +152,44 @@ templat lewat admin dengan memilih tema tersebut. `tests/kontras.test.js` memeri
 `tema/*.json` memenuhi kontras teks 4.5:1, dan `src/js/inti/tema.js` memvalidasi warna/huruf sebelum
 memasangnya sebagai variabel CSS.
 
+## Unggah foto & bagikan tautan
+
+- **Unggah foto galeri** — di editor bagian *Galeri foto*, tiap baris punya tombol **Unggah foto**
+  (input berkas). `POST /app/api/unggahan` menerima badan berkas mentah (`Content-Type:
+  image/jpeg|image/png|image/webp`, maks 5 MB, wajib masuk, batas 80 unggahan/jam per akun). Jenis
+  berkas dikenali dari bita pertama (SVG ditolak), disimpan dengan nama acak 32 hex di
+  `data/unggahan/` (env `UNDARA_UNGGAHAN`), lalu disajikan di `/unggahan/<nama>` dengan
+  `Cache-Control: immutable` dan `X-Content-Type-Options: nosniff`. `galeri[].src` kini menerima
+  `/unggahan/<nama>` atau tautan `https://`. Array dev server sudah mem-proxy `/unggahan` ke API.
+- **Bagikan ke tamu** — dashboard undangan aktif punya panel **Bagikan ke tamu**: isi nama tamu
+  (opsional) → tautan `/u/<slug>?to=Nama` + tombol **Salin tautan** dan **Kirim via WhatsApp**
+  (`wa.me/?text=…`). Halaman tamu juga punya tombol **Bagikan undangan** (Web Share API, jatuh ke
+  WhatsApp).
+- **Pratinjau tautan (Open Graph)** — server menyisipkan `<title>`, `meta description`,
+  `og:title`, `og:description`, `og:url`, `og:image` (foto galeri pertama, termasuk hasil unggahan),
+  `twitter:card` ke HTML `/u/<slug>` untuk undangan yang **aktif**; slug draf/tidak dikenal memakai
+  HTML generik. Alamat absolut dibangun dari header `Host` + `X-Forwarded-Proto` (atau `UNDARA_AMAN=1`).
+
+## Ekspor CSV & pencarian admin
+
+- **CSV RSVP** — `GET /app/api/undangan/:id/rsvp.csv` (hanya pemilik undangan; pelanggan lain `404`)
+  dan `GET /app/api/admin/undangan/:id/rsvp.csv` (admin) mengembalikan `text/csv; charset=utf-8`
+  dengan `Content-Disposition: attachment; filename="rsvp-<slug>.csv"`. Isi: BOM UTF-8 + CRLF agar
+  rapi di Excel/Google Sheets; kolom `No,Nama,Kehadiran,Jumlah Tamu,Ucapan,Dikirim`; kutip ganda
+  di-escape; sel berawalan `=`, `+`, `-`, `@` (atau tab/CR) diberi awalan `'` untuk mencegah formula
+  injection. Tersedia tombol **Unduh CSV** di panel RSVP dashboard dan dialog *Rekap RSVP* admin.
+- **Cari & paginasi admin** — `GET /app/api/admin/pesanan` dan `/app/api/admin/undangan` menerima
+  parameter opsional `q` (cari nomor, nama, email, slug, judul, templat), `halaman`, `batas`
+  (1–100, bawaan 10 bila paginasi), dan `status` (khusus pesanan: `menunggu_bayar`, `dibayar`,
+  `kedaluwarsa`, `dikembalikan`, `dibatalkan`, atau `semua`). Respons berisi `total`, `halaman`,
+  `batas`, `halaman_total`; wildcard LIKE (`%`, `_`) di-escape. Tanpa parameter, perilaku lama tetap:
+  hingga 500 baris terbaru. Tab *Pesanan & pembayaran* dan *Undangan & RSVP* di admin punya kotak cari
+  (otomatis setelah berhenti mengetik / Enter), saringan status server-side, serta tombol
+  Sebelumnya/Berikutnya dengan info `N data · Hal X dari Y`.
+- **CI** — `.github/workflows/ci.yml` (GitHub Actions, `ubuntu-latest`, Node 24): `npm ci`,
+  `npm run build`, lalu `npm test`. Uji browser Playwright (`skrip/uji-browser*.mjs`) belum masuk CI
+  karena membutuhkan Chromium lokal.
+
 ## Alur pembayaran sandbox
 
 1. Checkout membuat pesanan `menunggu_bayar` (batas 24 jam) dan transaksi `sandbox` berstatus
@@ -176,26 +219,32 @@ pengembalian dana otomatis ke rekening, dan rekonsiliasi settlement tidak termas
 - Rute admin mewajibkan peran `admin` (tanpa login `401`, pelanggan `403`). Peran tidak bisa diisi
   lewat pendaftaran.
 - Rate limit: masuk (8 gagal per email+IP / 30 per IP per 15 menit), pendaftaran (20/jam per IP),
-  RSVP (12 per 10 menit per IP per undangan).
+  RSVP (12 per 10 menit per IP per undangan), unggah foto (80/jam per akun).
 - Permintaan pengubah dari asal lain ditolak (`Origin` tidak cocok) dan wajib `Content-Type:
   application/json`.
 - Header keamanan: `Content-Security-Policy` (tanpa skrip inline; `frame-ancestors 'none'`, kecuali
   halaman tamu `u.html` yang boleh dibingkai halaman Undara sendiri untuk pratinjau),
   `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`.
-- Input divalidasi di server: panjang teks, email, slug, angka bulat, URL foto wajib `https://`,
-  nomor WhatsApp 8–15 angka, kehadiran RSVP, jumlah tamu 0–10 (0 bila tidak hadir).
+- Input divalidasi di server: panjang teks, email, slug, angka bulat, alamat foto (`https://` atau
+  hasil unggahan `/unggahan/<32 hex>.jpg|png|webp`), nomor WhatsApp 8–15 angka, kehadiran RSVP,
+  jumlah tamu 0–10 (0 bila tidak hadir). Unggahan foto: maks 5 MB, jenis gambar dicek dari isi
+  berkas (JPG/PNG/WebP; SVG dan berkas lain ditolak), nama berkas acak, wajib masuk, 80/jam/akun.
 - Output di frontend dibuat lewat node teks (`h()`), tanpa `innerHTML` untuk data pengguna.
+- Ekspor CSV menetralkan sel berawalan karakter formula (`= + - @`) dan meng-escape kutip/baris baru;
+  pencarian admin memakai parameter terikat dengan wildcard LIKE yang di-escape.
 
 **Belum termasuk v1 / belum diuji:** HTTPS/TLS (gunakan reverse proxy), lupa kata sandi, verifikasi
-email, 2FA admin, pemindaian malware (tidak ada unggahan berkas), uji penetrasi, backup otomatis.
-Laporan ini bukan pengganti audit keamanan profesional.
+email, 2FA admin, pemindaian malware/virus pada foto unggahan (hanya validasi jenis dari bita
+pertama), uji penetrasi, backup otomatis. Laporan ini bukan pengganti audit keamanan profesional.
 
 ## Batas & data
 
 - 1 akun memuat hingga 20 undangan; 4 baris galeri per undangan (foto berisi dibatasi paket:
   Reguler 2, Premium 4); 10 kisah & 10 agenda kalender.
-- Foto galeri berupa URL `https://` (tidak ada unggahan). SVG/HTML dari pihak ketiga di URL foto
-  dimuat sebagai gambar biasa oleh peramban.
+- Foto galeri: unggahan sendiri (JPG/PNG/WebP, maks 5 MB, nama acak di `data/unggahan/`) atau URL
+  `https://`. Berkas unggahan tidak dihapus otomatis saat foto diganti/dikosongkan (belum ada
+  pembersih berkas yatim). SVG/HTML dari pihak ketiga di URL foto dimuat sebagai gambar biasa oleh
+  peramban.
 - Templat dan paket tidak dihapus keras; nonaktifkan agar undangan dan pesanan lama tetap valid.
 - Urutan/bagian undangan: 7 bagian yang bisa diatur (`mempelai`, `cerita`, `hitung`, `acara`,
   `galeri`, `rsvp`, `amplop`); `lengkung` dan `penutup` selalu tampil. Tema & gaya divalidasi
@@ -213,7 +262,7 @@ Laporan ini bukan pengganti audit keamanan profesional.
 | `npm run demo:akun` | Buat akun & undangan demo (admin, pelanggan, `/u/demo-rina-dimas`) di database |
 | `npm start` / `npm run preview` | Jalankan server API + halaman hasil build (butuh `dist/` dari `npm run build`) |
 | `npm run build` | Bangun halaman platform + undangan ke `dist/` |
-| `npm test` | Tes server, isolasi data, pembayaran, RSVP, admin, kontras, kode, statis, E2E HTTP |
+| `npm test` | Tes server, isolasi data, pembayaran, RSVP, admin, ekspor CSV & pencarian/paginasi, kontras, kode, statis, E2E HTTP |
 | `npm run db:siap` | Migrasi + katalog awal + admin opsional |
 | `npm run admin:baru` | Tambah akun admin |
 | `npm run migrasi:status` | Lihat migrasi yang sudah diterapkan |
@@ -227,14 +276,20 @@ Tes otomatis (`tests/`):
 - `inti.test.js` — registrasi/sesi, isolasi data pelanggan, checkout, pembayaran sandbox & webhook.
 - `lanjutan.test.js` — RSVP tamu, undangan publik, admin (templat, paket, refund, rekap RSVP).
 - `tampilan.test.js` — tema, gaya sampul, dan urutan/bagian pilihan pelanggan; gaya templat admin.
+- `unggahan.test.js` — unggah foto (izin, jenis dari isi berkas, batas 5 MB, penyajian `/unggahan/`,
+  path traversal, penerimaan alamat unggahan di galeri).
+- `ekspor.test.js` — CSV RSVP (BOM, CRLF, escaping, penjaga formula, isolasi pemilik/admin) dan
+  pencarian/paginasi/saringan status daftar admin.
 - `statis.test.js` — server melayani halaman & aset hasil build, path traversal, header.
-- `e2e.test.js` — alur pelanggan ujung ke ujung lewat HTTP terhadap hasil build.
+- `e2e.test.js` — alur pelanggan ujung ke ujung lewat HTTP terhadap hasil build (termasuk meta Open
+  Graph halaman tamu).
 - `kontras.test.js`, `kode.test.js` — kontras warna UI & semua berkas tema (WCAG AA), impor rusak,
   `innerHTML`/`eval`.
 
 Catatan: `statis.test.js` dan `e2e.test.js` memakai `dist/`, jadi jalankan `npm run build` sebelum
 `npm test` agar keduanya aktif. Migrasi rollback ada di `server/migrasi/*.down.sql` (menghapus data;
-hanya untuk pengembangan).
+hanya untuk pengembangan). CI (`.github/workflows/ci.yml`) menjalankan `npm ci`, `npm run build`, dan
+`npm test` di Node 24 untuk setiap push ke `main`/`master` dan pull request.
 
 ## Struktur folder
 
@@ -252,9 +307,10 @@ Undara/
 │   ├── index.js, app.js    Server & perakitan rute
 │   ├── db.js, seed.js      SQLite, migrasi, katalog awal
 │   ├── keamanan.js, validasi.js, http.js, statis.js
-│   ├── layanan/            auth, undangan, pesanan, pembayaran, rsvp, batas
-│   ├── rute/               auth, publik, pelanggan, admin, pembayaran (webhook)
+│   ├── layanan/            auth, undangan, pesanan, pembayaran, rsvp, csv, batas, unggahan
+│   ├── rute/               auth, publik, pelanggan, admin, pembayaran (webhook), unggahan
 │   └── migrasi/            001_awal.sql, 002_publik.sql, 003_tampilan.sql (+ .down.sql)
+├── data/                   undara.db + unggahan/ (foto pelanggan; diabaikan git)
 ├── tema/                   6 tema: kawung-marun, senja-ungu, daun-sage, biru-laut, terakota, malam-emas (+ _contoh)
 ├── tests/                  Tes node:test
 ├── skrip/                  siapkan-db, admin-baru, migrasi-status, uji-browser

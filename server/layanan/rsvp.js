@@ -35,3 +35,9 @@ export function daftarRsvp(db, undanganId, batas = 300) {
   return db.prepare(`SELECT id, nama, kehadiran, jumlah_tamu, ucapan, dibuat_pada
     FROM rsvp WHERE undangan_id = ? ORDER BY dibuat_pada DESC, id DESC LIMIT ?`).all(undanganId, batas);
 }
+
+/* Semua RSVP untuk ekspor CSV (urutan kronologis, tanpa batas baris). */
+export function semuaRsvp(db, undanganId) {
+  return db.prepare(`SELECT id, nama, kehadiran, jumlah_tamu, ucapan, dibuat_pada
+    FROM rsvp WHERE undangan_id = ? ORDER BY dibuat_pada ASC, id ASC`).all(undanganId);
+}

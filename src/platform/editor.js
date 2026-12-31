@@ -1,5 +1,5 @@
 /* ===== EDITOR UNDANGAN: formulir bertahap + pratinjau hidup di bingkai ponsel ===== */
-import { api, penggunaSaatIni, wajibMasuk, GalatApi } from './api.js';
+import { api, unggahFoto, penggunaSaatIni, wajibMasuk, GalatApi } from './api.js';
 import { h, bidang, aturGalatBidang, tombolSibuk, keadaanMemuat, keadaanGalat, keadaanKosong, lencana, beritahu, tanggalPendek } from './ui.js';
 import { pasangKepala } from './tata.js';
 import { mulaiGerak } from './gerak.js';
@@ -140,12 +140,75 @@ function barisKalender(item = { nama: '', mulai: '', selesai: '' }, indeks = 0) 
 }
 
 function barisGaleri(item = { src: '', alt: '' }, indeks = 0) {
+  const cuplik = h('img', { class: 'galeri-cuplik', alt: '', src: item.src || null, hidden: !item.src });
+  const kendali = h('input', {
+    type: 'file', class: 'berkas-tersembunyi', accept: 'image/jpeg,image/png,image/webp',
+    dataset: { unggahFoto: '1' }, 'aria-label': `Unggah foto ${indeks + 1} dari perangkat`,
+  });
+  const status = h('span', { class: 'unggah-status kecil redup', role: 'status', 'aria-live': 'polite' });
   return h('div', { class: 'baris-ulang galeri-bidang', dataset: { ulang: 'galeri' } },
     h('div', { class: 'baris-ulang-kepala' }, h('span', null, `Foto ${indeks + 1}`),
       h('button', { type: 'button', class: 'tautan-teks', dataset: { aksi: 'hapus', hapusFoto: '1' } }, 'Kosongkan')),
-    input({ nama: `galeri.${indeks}.src`, label: 'Alamat foto (https://…)', nilai: item.src, maks: 500, placeholder: 'https://contoh.com/foto.jpg', petunjuk: 'Tempel tautan foto yang bisa dibuka publik dan diawali https://. Kosongkan bila belum ada.' }),
+    h('div', { class: 'galeri-atas' }, cuplik,
+      h('div', { class: 'galeri-unggah' },
+        h('label', { class: 'tombol tombol-garis tombol-kecil tombol-unggah' }, 'Unggah foto', kendali),
+        status,
+        h('small', { class: 'petunjuk-unggah' }, 'JPG, PNG, atau WebP, maks. 5 MB.')
+      )
+    ),
+    input({ nama: `galeri.${indeks}.src`, label: 'Alamat foto', nilai: item.src, maks: 500, placeholder: 'https://contoh.com/foto.jpg', petunjuk: 'Terisi otomatis setelah mengunggah, atau tempel tautan foto berawalan https://.' }),
     input({ nama: `galeri.${indeks}.alt`, label: 'Keterangan foto', nilai: item.alt, maks: 120, placeholder: 'Rina dan Dimas di taman' })
   );
+}
+
+const TIPE_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
+const BATAS_FOTO_BITA = 5 * 1024 * 1024;
+
+function aturPesanUnggah(el, teks, galat = false) {
+  if (!el) return;
+  el.textContent = teks || '';
+  el.classList.toggle('galat', !!galat);
+  el.classList.toggle('sukses', !!teks && !galat);
+}
+
+/* Mengunggah foto dari baris galeri lalu mengisi kolom alamatnya (memicu simpan otomatis & pratinjau). */
+async function prosesUnggahFoto(kendali) {
+  const berkas = kendali.files && kendali.files[0];
+  if (!berkas) return;
+  const baris = kendali.closest('[data-ulang]');
+  if (!baris) return;
+  const status = baris.querySelector('.unggah-status');
+  const cuplik = baris.querySelector('.galeri-cuplik');
+  const tombol = baris.querySelector('.tombol-unggah');
+  const src = baris.querySelector('input[name$=".src"]');
+  if (!TIPE_FOTO.includes(berkas.type)) {
+    aturPesanUnggah(status, 'Format harus JPG, PNG, atau WebP.', true);
+    kendali.value = '';
+    return;
+  }
+  if (berkas.size > BATAS_FOTO_BITA) {
+    aturPesanUnggah(status, 'Ukuran foto maksimal 5 MB.', true);
+    kendali.value = '';
+    return;
+  }
+  tombol.classList.add('sibuk');
+  tombol.setAttribute('aria-busy', 'true');
+  aturPesanUnggah(status, 'Mengunggah foto…');
+  try {
+    const hasil = await unggahFoto(berkas);
+    if (src) {
+      src.value = hasil.url;
+      src.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (cuplik) { cuplik.src = hasil.url; cuplik.hidden = false; }
+    aturPesanUnggah(status, 'Foto terunggah dan akan tersimpan otomatis.');
+  } catch (err) {
+    aturPesanUnggah(status, (err && err.message) || 'Foto gagal diunggah. Coba lagi.', true);
+  } finally {
+    kendali.value = '';
+    tombol.classList.remove('sibuk');
+    tombol.removeAttribute('aria-busy');
+  }
 }
 
 function wadahUlang(jenis) {
@@ -396,7 +459,7 @@ function rakitForm() {
     ),
 
     bagianForm({ id: 'bagian-galeri', judul: 'Galeri foto', ringkas: `Maks ${fotoMaks} foto di paketmu`, terbuka: false },
-      h('p', { class: 'petunjuk-bagian' }, `Tempel alamat foto berawalan https:// (maksimal ${fotoMaks} foto berisi sesuai paket yang dipakai). Foto kosong tampil sebagai kotak contoh.`),
+      h('p', { class: 'petunjuk-bagian' }, `Unggah foto dari perangkat (JPG, PNG, atau WebP, maks. 5 MB) atau tempel tautan https://. Maksimal ${fotoMaks} foto berisi sesuai paket yang dipakai; foto kosong tampil sebagai kotak contoh.`),
       h('div', { id: 'wadah-galeri' }, ...d.galeri.map((g, i) => barisGaleri(g, i))),
       h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil aksi-tambah', 'data-tambah': 'galeri' }, '+ Tambah foto')
     ),
@@ -432,6 +495,9 @@ function rakitForm() {
         const baris = hapus.closest('[data-ulang]');
         const src = baris.querySelector('input[name$=".src"]');
         if (src) { src.value = ''; src.dispatchEvent(new Event('input', { bubbles: true })); }
+        const cuplik = baris.querySelector('.galeri-cuplik');
+        if (cuplik) { cuplik.hidden = true; cuplik.removeAttribute('src'); }
+        aturPesanUnggah(baris.querySelector('.unggah-status'), '');
         return;
       }
       hapusBaris(hapus);
@@ -440,9 +506,21 @@ function rakitForm() {
 
   // Setiap ketikan menandai kotor + memperbarui pratinjau
   form.addEventListener('input', (e) => {
+    const src = e.target.closest && e.target.closest('input[name$=".src"]');
+    if (src) {
+      const cuplik = src.closest('[data-ulang]')?.querySelector('.galeri-cuplik');
+      if (cuplik) {
+        const nilai = src.value.trim();
+        cuplik.hidden = !nilai;
+        if (nilai) cuplik.src = nilai;
+        else cuplik.removeAttribute('src');
+      }
+    }
     if (e.target.closest('#form-editor')) tandaiKotor();
   });
   form.addEventListener('change', (e) => {
+    const kendali = e.target.closest && e.target.closest('input[data-unggah-foto]');
+    if (kendali) { prosesUnggahFoto(kendali); return; }
     if (e.target.closest('#form-editor')) tandaiKotor();
   });
   form.addEventListener('submit', (e) => e.preventDefault());

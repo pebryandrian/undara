@@ -104,6 +104,38 @@ Redesign beranda `index.html` (gaya khusus di `src/platform/tampilan-baru.css`) 
   transform/opacity/filter (diuji `tests/kontras.test.js`, kini termasuk `tampilan-baru.css`).
 - Hero & panggung demo hanya memakai 1 iframe aktif pada satu waktu (hero eager, demo lazy).
 
+## Unggah foto & bagikan tautan (iterasi Januari 2027)
+
+- **Editor — Galeri foto**: tiap baris foto punya tombol **Unggah foto** (label membungkus `<input
+  type="file" accept="image/jpeg,image/png,image/webp">` yang tersembunyi secara visual tetapi tetap
+  bisa dijangkau Tab; fokus tampil lewat `.tombol-unggah:focus-within`), cuplikan 76 px, status
+  `aria-live` ("Mengunggah foto…" → "Foto terunggah dan akan tersimpan otomatis" / pesan galat), dan
+  kolom "Alamat foto" yang terisi otomatis (masih bisa ditempel URL `https://`). Validasi di klien
+  (tipe MIME & 5 MB) hanya untuk umpan balik cepat; server tetap memeriksa isi berkas.
+- **Tombol "Kosongkan"** mengosongkan alamat, menyembunyikan cuplikan, dan membersihkan status.
+- **Dashboard — panel "Bagikan ke tamu"** (`#bagikan`, muncul untuk undangan aktif): input nama tamu
+  → tautan `/u/<slug>?to=…` (readonly) + **Kirim via WhatsApp** (`wa.me/?text=…`) + **Salin tautan**;
+  kartu undangan aktif mendapat tombol **Bagikan** yang menuju panel ini.
+- **Halaman tamu** — penutup mendapat tombol **Bagikan undangan** (Web Share API; jatuh ke WhatsApp)
+  dan menjadi `<section class="penutup">` agar pemisah antarbagian konsisten.
+- **Open Graph** — `server/statis.js` menyisipkan `<title>`, `meta description`, `og:title`,
+  `og:description`, `og:url`, `og:image` (foto galeri pertama: `/unggahan/...` atau `https://`),
+  `og:image:alt`, dan `twitter:card` ke HTML `/u/<slug>` hanya untuk undangan aktif.
+
+## Pencarian, paginasi & ekspor CSV (iterasi Januari 2027)
+
+- **Admin — tab Pesanan & pembayaran / Undangan & RSVP**: di atas tabel ada formulir cari
+  (`#cari-pesanan`, `#cari-undangan`; tombol **Cari**, Enter, atau otomatis 350 ms setelah berhenti
+  mengetik) dengan satu kolom input gaya `.bidang input` (tinggi 38 px, fokus `outline` aksen).
+  Saringan status pesanan (`.saring`) kini dikirim ke server bersama `q` & halaman. Di bawah tabel
+  ada pager `.pager`: info `N data · Hal X dari Y` (`aria-live="polite"`) di kiri dan tombol
+  **‹ Sebelumnya** / **Berikutnya ›** di kanan (nonaktif di ujung halaman), membungkus rapi di 375 px.
+- **Dialog Rekap RSVP admin** mendapat tombol **Unduh CSV** (tautan unduhan biasa, bukan aksi JS).
+- **Dashboard pelanggan — panel RSVP**: header `.panel-kepala` kini memuat ringkasan di
+  `.panel-kepala-kanan` bersama tombol **Unduh CSV** (`#unduh-rsvp`) yang sejajar di desktop dan
+  membungkus di layar sempit.
+- Tidak ada animasi baru; komponen memakai token warna/garis/aksen yang sudah ada.
+
 ## Gerak (semua hormat `prefers-reduced-motion`)
 - `src/platform/gerak.js`: gulir muncul (`data-reveal` = naik / `kiri` / `kanan` / `skala`),
   kepala situs `.tergulir`, paralaks ringan (`data-paralaks`), magnetik, tilt, angka naik

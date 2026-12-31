@@ -33,21 +33,25 @@ const halamanPlatform = {
   undangan: path.join(akar, "u.html"),
 };
 
+/* `npm run dev:api` memakai port 3001 agar tidak bentrok dengan server lain di :3000.
+   Bisa ditimpa lewat env UNDARA_API bila perlu. */
+const targetApi = process.env.UNDARA_API || "http://localhost:3001";
+
 export default defineConfig({
   /* Bila di-hosting di subfolder (mis. GitHub Pages /nama-repo/), ganti menjadi '/nama-repo/'. */
   base: "/",
   server: {
     proxy: {
-      // `npm run dev:api` memakai port 3001 agar tidak bentrok dengan server lain di :3000.
-      // Bisa ditimpa lewat env UNDARA_API bila perlu.
-      "/app/api": process.env.UNDARA_API || 'http://localhost:3001',
+      "/app/api": targetApi,
+      "/unggahan": targetApi,
     },
   },
   /* Hanya dipakai bila `vite preview` dijalankan langsung; `npm run preview` memakai server Node
      (server/index.js) yang melayani API + berkas hasil build sekaligus. */
   preview: {
     proxy: {
-      "/app/api": process.env.UNDARA_API || 'http://localhost:3001',
+      "/app/api": targetApi,
+      "/unggahan": targetApi,
     },
   },
   build: {

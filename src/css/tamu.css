@@ -34,6 +34,11 @@
 .daftar-ucapan .kosong-ucapan { border-top: 0; color: var(--redup); font-size: 14px; }
 .ucapan-tanda { display: inline-block; border: 1px solid var(--emas-33); padding: 1px 7px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--emas); }
 
+/* Tombol bagikan di penutup undangan tamu */
+.penutup { padding-block: 56px 28px; }
+.penutup small { display: block; margin-top: 8px; color: var(--redup); }
+.penutup-bagikan { margin: 22px 0 0; }
+
 /* Keadaan memuat / galat / tidak ditemukan di halaman tamu */
 .tamu-pesan { min-height: 100vh; display: grid; place-items: center; padding: 32px 24px; text-align: center; }
 .tamu-pesan > div { max-width: 420px; }

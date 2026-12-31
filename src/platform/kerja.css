@@ -261,6 +261,44 @@
   .atur-bagian-aksi { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
 }
 
+/* ---------- Unggah foto galeri di editor ---------- */
+.galeri-atas { display: flex; align-items: flex-start; gap: var(--s-3); margin-bottom: var(--s-3); }
+.galeri-cuplik {
+  width: 76px; height: 76px; flex: none; object-fit: cover;
+  border: 1px solid var(--garis-kuat); border-radius: var(--r-1); background: var(--latar);
+}
+.galeri-unggah { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+.tombol-unggah { position: relative; cursor: pointer; margin: 0; }
+.tombol-unggah.sibuk { opacity: .6; pointer-events: none; }
+.tombol-unggah:focus-within { outline: 2px solid var(--aksen); outline-offset: 3px; }
+/* Input berkas tetap bisa dijangkau papan ketik (Tab lalu Spasi/Enter), tetapi tampilannya tombol. */
+.berkas-tersembunyi {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; opacity: 0;
+}
+.unggah-status { min-height: 1.25em; font-size: 12.5px; line-height: 1.35; }
+.unggah-status.galat { color: var(--bahaya); }
+.unggah-status.sukses { color: var(--sukses); }
+.petunjuk-unggah { color: var(--teks-redup); font-size: 12px; line-height: 1.35; }
+
+/* ---------- Panel "Bagikan ke tamu" di dashboard ---------- */
+.bagikan-isi { display: flex; flex-direction: column; gap: 0; }
+.bagikan-isi .bidang { margin-bottom: var(--s-4); }
+.bagikan-aksi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.panel-kepala-kanan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+
+/* ---------- Pencarian & paginasi daftar admin ---------- */
+.admin-cari { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-bottom: var(--s-4); }
+.admin-cari input {
+  flex: 1 1 240px; min-width: 0; min-height: 38px; padding: 8px 12px;
+  font: inherit; font-size: 14px; color: var(--teks);
+  background: var(--permukaan); border: 1px solid var(--garis-kuat); border-radius: var(--r-1);
+}
+.admin-cari input:focus-visible { outline: 2px solid var(--aksen); outline-offset: 2px; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) var(--s-5); border-top: 1px solid var(--garis); }
+.pager-info { font-size: 12.5px; color: var(--teks-redup); }
+.pager-tombol { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+
 @media (prefers-reduced-motion: reduce) {
   .dialog-cadangan, .dialog-kotak, .bagian-form-isi, .bayar-sukses .tanda-sukses, .paket-pilih input:checked + .paket-pilih-isi .tanda-pilih::after { animation: none; }
 }

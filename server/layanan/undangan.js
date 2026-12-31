@@ -1,5 +1,6 @@
 import { HttpError } from '../http.js';
 import { POLA_SLUG } from '../validasi.js';
+import { POLA_URL_UNGGAHAN } from './unggahan.js';
 
 const POLA_WAKTU = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -118,13 +119,13 @@ export function rapikanDataUndangan(masukan) {
   const galeri = (Array.isArray(d.galeri) ? d.galeri : []).slice(0, 4).map((g, i) => {
     const src = teks(g && g.src, `galeri.${i}.src`, `Alamat foto ${i + 1}`, 500);
     let bersih = src;
-    if (src) {
+    if (src && !POLA_URL_UNGGAHAN.test(src)) {
       try {
         const url = new URL(src);
         if (url.protocol !== 'https:') throw new Error('protokol');
         bersih = url.toString();
       } catch {
-        galat.push({ kolom: `galeri.${i}.src`, pesan: `Alamat foto ${i + 1} harus diawali https://` });
+        galat.push({ kolom: `galeri.${i}.src`, pesan: `Alamat foto ${i + 1} harus berupa tautan https:// atau hasil unggahan.` });
         bersih = '';
       }
     }

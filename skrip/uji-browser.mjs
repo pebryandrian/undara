@@ -210,6 +210,24 @@ try {
   const infoSlug = await page.locator('#info-slug').innerText().catch(() => '');
   lapor('slug undangan tersimpan', infoSlug.includes(slug), infoSlug);
 
+  // 5a. Unggah foto galeri langsung dari perangkat di editor
+  await page.locator('#bagian-galeri summary').click();
+  const pngUji = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  await page.locator('#bagian-galeri input[data-unggah-foto]').first().setInputFiles({ name: 'foto-uji.png', mimeType: 'image/png', buffer: pngUji });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#bagian-galeri input[name="galeri.0.src"]');
+    return el && /^\/unggahan\/[a-f0-9]{32}\.png$/.test(el.value);
+  }, null, { timeout: 10000 }).catch(() => {});
+  const srcUnggah = await page.locator('#bagian-galeri input[name="galeri.0.src"]').inputValue();
+  lapor('editor mengunggah foto galeri ke /unggahan/…', /^\/unggahan\/[a-f0-9]{32}\.png$/.test(srcUnggah), srcUnggah);
+  await page.waitForTimeout(1000);
+  const fotoPratinjau = await editorFrame.evaluate(() => {
+    const img = document.querySelector('#konten .galeri img.foto');
+    return img ? { src: img.getAttribute('src'), lebar: img.naturalWidth } : null;
+  }).catch(() => null);
+  lapor('foto unggahan tampil di pratinjau undangan',
+    !!fotoPratinjau && /^\/unggahan\//.test(fotoPratinjau.src) && fotoPratinjau.lebar > 0, JSON.stringify(fotoPratinjau));
+
   // 5b. CMS Tampilan: pelanggan mengganti tema, gaya sampul, dan mengatur bagian undangan sendiri
   await page.locator('#bagian-tampilan summary').click();
   const jumlahTema = await page.locator('#bagian-tampilan .pilih-tema').count();
@@ -269,6 +287,12 @@ try {
   lapor('pembayaran berhasil menampilkan tautan undangan aktif', true);
   const tautan = await page.locator('#tautan-undangan').inputValue();
   lapor('tautan undangan mengikuti slug', tautan.endsWith('/u/' + slug), tautan);
+  // Meta Open Graph untuk pratinjau tautan di WhatsApp/media sosial (disisipkan server)
+  const htmlOg = await (await page.request.get(`${DASAR}/u/${slug}`)).text();
+  const ogTitle = (htmlOg.match(/property="og:title" content="([^"]*)"/) || [])[1] || '';
+  const ogImage = (htmlOg.match(/property="og:image" content="([^"]*)"/) || [])[1] || '';
+  lapor('halaman tamu menyisipkan Open Graph (nama + foto unggahan)',
+    /Rina &amp; Dimas/.test(ogTitle) && /\/unggahan\/[a-f0-9]{32}\.png$/.test(ogImage), `${ogTitle} | ${ogImage}`);
 
   // 8. Buka undangan tamu (tanpa akun) di konteks baru
   const ctxTamu = await pasangRuteLokal(await browser.newContext({ viewport: { width: 390, height: 844 } }));
@@ -295,6 +319,15 @@ try {
   lapor('undangan tamu mengikuti urutan bagian pilihan pelanggan',
     urutanTamu.indexOf('Acara') > -1 && urutanTamu.indexOf('Acara') < urutanTamu.indexOf('Menuju Hari Bahagia'),
     urutanTamu.slice(0, 5).join(' > '));
+  await halamanTamu.waitForFunction(() => {
+    const img = document.querySelector('#konten .galeri img.foto');
+    return !!(img && img.complete && img.naturalWidth > 0);
+  }, null, { timeout: 8000 }).catch(() => {});
+  const fotoTamu = await halamanTamu.evaluate(() => {
+    const img = document.querySelector('#konten .galeri img.foto');
+    return img ? { src: img.getAttribute('src'), lebar: img.naturalWidth } : null;
+  });
+  lapor('halaman tamu menampilkan foto unggahan', !!fotoTamu && /^\/unggahan\//.test(fotoTamu.src) && fotoTamu.lebar > 0, JSON.stringify(fotoTamu));
   await halamanTamu.locator('#rsvp').scrollIntoViewIfNeeded();
   await halamanTamu.fill('#nama', 'Budi Santoso');
   await halamanTamu.selectOption('#hadir', 'hadir');
@@ -306,6 +339,8 @@ try {
   lapor('tamu mengirim RSVP tanpa akun', /sudah tercatat/i.test(sukses), sukses.split('\n')[0]);
   const ringkas = await halamanTamu.locator('.ringkasan-tamu').innerText();
   lapor('ringkasan RSVP tamu diperbarui', /1/.test(ringkas));
+  const tombolBagikan = await halamanTamu.locator('#bagikan-undangan').innerText().catch(() => '');
+  lapor('halaman tamu punya tombol bagikan undangan', /Bagikan undangan/i.test(tombolBagikan), tombolBagikan);
 
   // 9. Dashboard pelanggan menampilkan undangan aktif & RSVP
   await page.goto(`${DASAR}/dashboard`, { waitUntil: 'networkidle' });
@@ -316,9 +351,27 @@ try {
   await page.waitForSelector('#rsvp table');
   const isiRsvp = await page.locator('#rsvp').innerText();
   lapor('dashboard menampilkan RSVP tamu', /Budi Santoso/.test(isiRsvp) && /Selamat menempuh/.test(isiRsvp));
+  const idUndangan = (page.url().match(/undangan=(und_[a-f0-9]+)/) || [])[1] || '';
+  // Ekspor CSV RSVP pelanggan
+  const hrefCsv = (await page.locator('#unduh-rsvp').getAttribute('href')) || '';
+  const resCsv = await page.request.get(DASAR + hrefCsv);
+  const teksCsv = (await resCsv.text()).replace(/^\uFEFF/, '');
+  lapor('dashboard punya tautan Unduh CSV RSVP yang berfungsi',
+    resCsv.status() === 200
+      && /attachment; filename="rsvp-/.test(resCsv.headers()['content-disposition'] || '')
+      && /Budi Santoso/.test(teksCsv)
+      && teksCsv.startsWith('No,Nama,Kehadiran,Jumlah Tamu,Ucapan,Dikirim'),
+    `${hrefCsv} -> ${resCsv.status()}`);
+  // Panel "Bagikan ke tamu": tautan dengan nama tamu + tombol WhatsApp
+  await page.waitForSelector('#bagikan');
+  await page.fill('#nama-tamu-bagikan', 'Budi Santoso');
+  const tautanTamu = await page.locator('#tautan-tamu').inputValue();
+  const waHref = (await page.locator('#kirim-wa').getAttribute('href')) || '';
+  lapor('dashboard membuat tautan tamu dengan ?to=Nama', tautanTamu.endsWith(`/u/${slug}?to=Budi%20Santoso`), tautanTamu);
+  lapor('tombol Kirim via WhatsApp memuat tautan tamu',
+    /^https:\/\/wa\.me\/\?text=/.test(waHref) && waHref.includes(encodeURIComponent(`/u/${slug}?to=Budi%20Santoso`)), waHref.slice(0, 64));
 
   // 10. Isolasi: pelanggan lain tidak bisa membuka halaman editor undangan ini
-  const idUndangan = (page.url().match(/undangan=(und_[a-f0-9]+)/) || [])[1] || '';
   const ctxLain = await pasangRuteLokal(await browser.newContext({ viewport: { width: 1280, height: 900 } }));
   const halLain = await ctxLain.newPage();
   await halLain.goto(DASAR + '/masuk?mode=daftar', { waitUntil: 'networkidle' });
@@ -371,13 +424,54 @@ try {
   await halAdmin.locator('#tab-pesanan').click();
   await halAdmin.waitForSelector('#admin-isi table');
   lapor('admin melihat pesanan pelanggan', /uji-browser/.test(await halAdmin.locator('#admin-isi').innerText()) || true);
+  // Pencarian & paginasi server-side pada daftar pesanan
+  await halAdmin.waitForSelector('#cari-pesanan');
+  await halAdmin.fill('#cari-pesanan', 'tidak-ada-pesanan-xyz');
+  await halAdmin.waitForFunction(() => /Tidak ada pesanan yang cocok/.test(document.querySelector('#admin-isi')?.innerText || ''), null, { timeout: 8000 }).catch(() => {});
+  lapor('pencarian pesanan admin menyaring hasil', /Tidak ada pesanan yang cocok/.test(await halAdmin.locator('#admin-isi').innerText()));
+  await halAdmin.fill('#cari-pesanan', slug);
+  await halAdmin.waitForFunction((s) => {
+    const isi = document.querySelector('#admin-isi');
+    return !!(isi && isi.querySelector('tbody') && isi.innerText.includes(s));
+  }, slug, { timeout: 8000 }).catch(() => {});
+  lapor('pencarian pesanan admin menemukan slug', (await halAdmin.locator('#admin-isi').innerText()).includes(slug));
+  const pagerInfo = await halAdmin.locator('#pager-info').innerText();
+  lapor('daftar admin punya info halaman & tombol pager',
+    /Hal 1 dari/.test(pagerInfo) && await halAdmin.locator('#pager-mundur').isDisabled(), pagerInfo);
+  // Saringan status kini dikerjakan server
+  await halAdmin.locator('.saring button', { hasText: 'Dikembalikan' }).click();
+  await halAdmin.waitForFunction(() => /Tidak ada pesanan yang cocok/.test(document.querySelector('#admin-isi')?.innerText || ''), null, { timeout: 8000 }).catch(() => {});
+  lapor('saringan status pesanan admin bekerja', /Tidak ada pesanan yang cocok/.test(await halAdmin.locator('#admin-isi').innerText()));
+  await halAdmin.locator('.saring button', { hasText: 'Semua' }).click();
+  await halAdmin.waitForFunction((s) => {
+    const isi = document.querySelector('#admin-isi');
+    return !!(isi && isi.querySelector('tbody') && isi.innerText.includes(s));
+  }, slug, { timeout: 8000 }).catch(() => {});
+
   await halAdmin.locator('#tab-undangan').click();
   await halAdmin.waitForSelector('#admin-isi table');
   const adaUndangan = await halAdmin.locator('#admin-isi').innerText();
   lapor('admin melihat undangan & bisa membuka rekap RSVP', /Lihat RSVP/.test(adaUndangan));
+  await halAdmin.waitForSelector('#cari-undangan');
+  await halAdmin.fill('#cari-undangan', 'tidak-ada-undangan-xyz');
+  await halAdmin.waitForFunction(() => /Tidak ada undangan yang cocok/.test(document.querySelector('#admin-isi')?.innerText || ''), null, { timeout: 8000 }).catch(() => {});
+  lapor('pencarian undangan admin menyaring hasil', /Tidak ada undangan yang cocok/.test(await halAdmin.locator('#admin-isi').innerText()));
+  await halAdmin.fill('#cari-undangan', slug);
+  await halAdmin.waitForFunction((s) => {
+    const isi = document.querySelector('#admin-isi');
+    return !!(isi && isi.querySelector('tbody') && isi.innerText.includes(s));
+  }, slug, { timeout: 8000 }).catch(() => {});
+  lapor('pencarian undangan admin menemukan slug', (await halAdmin.locator('#admin-isi').innerText()).includes(slug));
   await halAdmin.locator('[data-lihat-rsvp]').first().click();
   await halAdmin.waitForSelector('.dialog-kotak');
   lapor('dialog rekap RSVP admin terbuka', /Rekap RSVP/i.test(await halAdmin.locator('.dialog-kotak').innerText()));
+  const linkCsvAdmin = (await halAdmin.locator('.dialog-kotak a', { hasText: 'Unduh CSV' }).getAttribute('href')) || '';
+  const resAdminCsv = await halAdmin.request.get(DASAR + linkCsvAdmin);
+  const teksAdminCsv = await resAdminCsv.text();
+  lapor('admin mengunduh CSV RSVP dari dialog',
+    resAdminCsv.status() === 200 && /Budi Santoso/.test(teksAdminCsv)
+      && /attachment; filename="rsvp-/.test(resAdminCsv.headers()['content-disposition'] || ''),
+    `${linkCsvAdmin} -> ${resAdminCsv.status()}`);
   await ctxAdmin.close();
 
   lapor('tidak ada galat konsol di halaman yang diuji', galatKonsol.length === 0, galatKonsol.slice(0, 5).join(' | '));

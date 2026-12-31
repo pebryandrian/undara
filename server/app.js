@@ -10,7 +10,9 @@ import { daftarkanRute as rutePublik } from './rute/publik.js';
 import { daftarkanRute as rutePelanggan } from './rute/pelanggan.js';
 import { daftarkanRute as ruteAdmin } from './rute/admin.js';
 import { daftarkanRute as rutePembayaran } from './rute/pembayaran.js';
+import { daftarkanRute as ruteUnggahan } from './rute/unggahan.js';
 import { buatPelayanStatis } from './statis.js';
+import { BATAS_UKURAN_UNGGAHAN, layaniUnggahan } from './layanan/unggahan.js';
 
 const KEPALA_KEAMANAN = {
   'X-Content-Type-Options': 'nosniff',
@@ -42,6 +44,7 @@ export function buatAplikasi({
   rahasiaWebhook = 'rahasia-webhook-pengembangan',
   aman = false,
   folderStatis = path.join(AKAR, 'dist'),
+  folderUnggahan = process.env.UNDARA_UNGGAHAN || path.join(AKAR, 'data', 'unggahan'),
   tema = muatTema(),
 } = {}) {
   const router = buatRouter();
@@ -50,6 +53,7 @@ export function buatAplikasi({
     rahasiaWebhook,
     aman,
     tema,
+    folderUnggahan,
     tandaTangan: (isi) => tandaTanganWebhook(isi, rahasiaWebhook),
   };
   ruteAuth(router, { db, konteks });
@@ -57,7 +61,8 @@ export function buatAplikasi({
   rutePelanggan(router, { db, konteks });
   ruteAdmin(router, { db, konteks });
   rutePembayaran(router, { db, konteks });
-  const statis = buatPelayanStatis(folderStatis);
+  ruteUnggahan(router, { db, konteks });
+  const statis = buatPelayanStatis(folderStatis, { db, aman });
 
   async function tangani(req, res) {
     for (const [k, v] of Object.entries(KEPALA_KEAMANAN)) res.setHeader(k, v);
@@ -68,6 +73,11 @@ export function buatAplikasi({
     // Berkas statis & halaman (bukan API).
     if (!pathname.startsWith('/app/api/') && !pathname.startsWith('/api/')) {
       if (req.method === 'GET' || req.method === 'HEAD') {
+        if (pathname.startsWith('/unggahan/')) {
+          if (layaniUnggahan(folderUnggahan, req, res, pathname)) return;
+          kirimTeks(res, 404, 'Berkas tidak ditemukan.');
+          return;
+        }
         if (await statis(req, res, url)) return;
       }
       kirimTeks(res, 404, 'Halaman tidak ditemukan.');
@@ -86,26 +96,49 @@ export function buatAplikasi({
             if (hostAsal !== host) throw new HttpError(403, 'Permintaan ditolak karena berasal dari situs lain.');
           }
         }
+        const jalurUnggah = pathname === '/app/api/unggahan';
         if (pathname.startsWith('/app/api/') && req.method !== 'GET') {
           const tipe = String(req.headers['content-type'] || '').toLowerCase();
-          if (!tipe.startsWith('application/json')) throw new HttpError(415, 'Gunakan Content-Type application/json.');
+          if (jalurUnggah && req.method === 'POST') {
+            // Unggahan foto: badan berupa berkas mentah, bukan JSON.
+            if (!/^image\/(jpeg|png|webp)\b/.test(tipe)) {
+              throw new HttpError(415, 'Gunakan Content-Type image/jpeg, image/png, atau image/webp.');
+            }
+          } else if (!tipe.startsWith('application/json')) {
+            throw new HttpError(415, 'Gunakan Content-Type application/json.');
+          }
         }
         const cocok = router.cari(req.method, pathname);
         if (!cocok) throw new HttpError(404, 'Alamat API tidak ditemukan.');
-        const mentah = req.method === 'GET' ? Buffer.alloc(0) : await bacaMentah(req);
-        const body = req.method === 'GET' ? {} : parseJson(mentah);
+        const mentahUnggah = jalurUnggah && req.method === 'POST';
+        if (mentahUnggah && Number(req.headers['content-length'] || 0) > BATAS_UKURAN_UNGGAHAN) {
+          throw new HttpError(413, 'Ukuran foto maksimal 5 MB.');
+        }
+        let mentah = Buffer.alloc(0);
+        let body = {};
+        if (req.method !== 'GET') {
+          if (mentahUnggah) {
+            mentah = await bacaMentah(req, BATAS_UKURAN_UNGGAHAN + 1);
+          } else {
+            mentah = await bacaMentah(req);
+            body = parseJson(mentah);
+          }
+        }
         const cookie = parseCookie(req.headers.cookie);
         const tokenSesi = cookie.undara_sesi || '';
         const pengguna = penggunaDariToken(db, tokenSesi);
         if (tokenSesi && !pengguna && !res.headersSent) res.setHeader('Set-Cookie', cookieHapus({ aman }));
         const ctx = { params: cocok.params, query: url.searchParams, body, pengguna, tokenSesi: pengguna ? tokenSesi : '', req, res, mentah };
         const hasil = await cocok.handler(req, res, ctx);
+        // Penangan yang menulis sendiri ke res (mis. unduhan CSV) mengembalikan null.
+        if (res.headersSent || hasil === null) return;
         const [status, isi] = Array.isArray(hasil) ? hasil : [200, hasil];
         kirimJson(res, status, isi);
         return;
       }
       kirimTeks(res, 405, 'Metode tidak didukung.');
     } catch (e) {
+      if (res.headersSent) { try { res.end(); } catch { /* abaikan */ } return; }
       if (e instanceof HttpError) {
         kirimJson(res, e.status, { galat: e.message, ...(e.detail || {}) });
         return;

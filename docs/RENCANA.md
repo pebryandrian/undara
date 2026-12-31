@@ -87,13 +87,64 @@ Status: ☐ belum · ◐ dikerjakan · ☑ selesai. Perbarui tanda saat langkah 
   cek baru (lencana hero, 6 tema demo, demo ganti tema, demo ganti gaya) → 58 cek.
 - `tests/kontras.test.js`: `tampilan-baru.css` masuk daftar berkas yang keyframes-nya diperiksa.
 
+## Iterasi unggah foto & bagikan tautan
+- Permintaan: "apalagi yg kurang?" → "gasss". Dikerjakan dua butir teratas dari daftar kekurangan:
+  unggah foto galeri dan pratinjau/bagikan tautan (Open Graph + WhatsApp + tautan tamu).
+- Server: `server/layanan/unggahan.js` (deteksi jenis dari bita pertama JPG/PNG/WebP, simpan nama
+  acak 32 hex di `data/unggahan/`, sajikan `/unggahan/<nama>` dengan cache immutable + nosniff),
+  `server/rute/unggahan.js` (`POST /app/api/unggahan`, wajib masuk, 80/jam/akun, maks 5 MB),
+  `server/app.js` (Content-Type gambar untuk rute unggahan, baca badan mentah, layani `/unggahan/`),
+  `server/layanan/undangan.js` (galeri menerima `/unggahan/<hex>.jpg|png|webp` selain `https://`).
+- Server: `server/statis.js` menyisipkan meta Open Graph/Twitter ke HTML `/u/<slug>` untuk undangan
+  aktif (judul, deskripsi, URL absolut dari Host + X-Forwarded-Proto/`UNDARA_AMAN`, gambar dari foto
+  galeri pertama).
+- Frontend: `src/platform/api.js` (`unggahFoto`), `editor.js` (tombol Unggah foto per baris galeri +
+  cuplikan + status + pembaruan alamat), `kerja.css` (gaya unggah & panel bagikan), `dashboard.js`
+  (panel "Bagikan ke tamu": nama tamu → `?to=`, Salin, Kirim via WhatsApp; tombol Bagikan di kartu
+  aktif), `src/js/bagian/penutup.js` (tombol Bagikan undangan via Web Share API/WhatsApp), `tamu.css`.
+- Vite dev/preview mem-proxy `/unggahan` bersama `/app/api`.
+- Tes: `tests/unggahan.test.js` (5 kasus) + `tests/bantu.js` (folder unggahan sementara) + `e2e.test.js`
+  (og:title/og:image/og:url + draf tanpa og) → **83 tes**. `skrip/uji-browser.mjs` +7 cek (unggah foto
+  di editor, foto unggahan di pratinjau & halaman tamu, Open Graph, tombol bagikan tamu, tautan
+  `?to=` & WhatsApp di dashboard) → **65/65 lulus**; admin 8/8.
+- Batasan yang tetap ada: berkas yatim saat foto diganti belum dibersihkan otomatis; gateway
+  pembayaran masih sandbox; lupa kata sandi/email belum ada.
+
+## Iterasi ekspor CSV, pencarian admin & CI
+- Permintaan: "apalagi yg kurang" → "gass" (batch 1: ekspor CSV RSVP + pencarian/paginasi admin + CI).
+- Server: `server/layanan/csv.js` (BOM UTF-8, CRLF, escaping kutip/baris baru, penjaga formula untuk sel
+  berawalan `= + - @`), `semuaRsvp` di `server/layanan/rsvp.js`,
+  `GET /app/api/undangan/:id/rsvp.csv` (pemilik; pelanggan lain 404) dan
+  `GET /app/api/admin/undangan/:id/rsvp.csv` (admin) dengan `Content-Disposition: attachment`.
+  `server/app.js` tidak lagi memanggil `kirimJson` bila handler sudah menulis ke `res`/mengembalikan
+  `null`.
+- Server: `/app/api/admin/pesanan` dan `/app/api/admin/undangan` menerima `q`, `halaman`, `batas`
+  (1–100; bawaan 10 saat paginasi), plus `status` untuk pesanan (saringan server-side termasuk status
+  pembayaran); wildcard LIKE (`%`, `_`) di-escape; respons berisi `total`, `halaman`, `batas`,
+  `halaman_total`. Tanpa parameter tetap perilaku lama (500 baris terbaru).
+- Frontend: `src/platform/admin.js` — kotak cari (debounce 350 ms + Enter), saringan status
+  server-side, pager Sebelumnya/Berikutnya + info `N data · Hal X dari Y`, dialog Rekap RSVP dengan
+  tautan **Unduh CSV**, cache pesanan per halaman untuk dialog refund; `src/platform/dashboard.js` —
+  tombol **Unduh CSV** di panel RSVP; `src/platform/kerja.css` — gaya `.admin-cari`, `.pager`,
+  `.panel-kepala-kanan`.
+- CI: `.github/workflows/ci.yml` — GitHub Actions `ubuntu-latest`, Node 24, `npm ci` → `npm run build`
+  → `npm test` (push `main`/`master`, pull request, manual).
+- Tes: `tests/ekspor.test.js` (11 kasus: CSV BOM/CRLF/escaping/formula/isolasi/izin + pencarian,
+  paginasi, saringan status, escape wildcard) → **94 tes**. `skrip/uji-browser.mjs` +8 cek (CSV
+  dashboard, cari pesanan/undangan menyaring & menemukan, pager, saringan status, CSV admin) →
+  **73/73 lulus**; admin 8/8.
+- Belum dikerjakan: uji browser Playwright belum masuk CI; lupa kata sandi/email, gateway pembayaran
+  nyata, gambar fallback Open Graph, dan pembersih berkas unggahan yatim belum ada.
+
 ## Catatan verifikasi akhir
-- `npm test`: 78 lulus, 0 gagal (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS, statis,
-  E2E, kontras UI + semua berkas tema, kode).
-- `node skrip/uji-browser.mjs`: 58/58 lulus; `node skrip/uji-browser-admin.mjs`: 8/8 lulus
+- `npm test`: 94 lulus, 0 gagal (server, isolasi, pembayaran, RSVP, admin, tampilan/CMS, unggahan
+  foto, ekspor CSV & pencarian/paginasi, statis, E2E + Open Graph, kontras UI + semua berkas tema,
+  kode).
+- `node skrip/uji-browser.mjs`: 73/73 lulus; `node skrip/uji-browser-admin.mjs`: 8/8 lulus
   (termasuk: 6 templat + 3 gaya di beranda, ganti tema/gaya & sembunyikan/pindah bagian di editor
   langsung terlihat di pratinjau, halaman tamu memakai tema/gaya/urutan pilihan pelanggan, lencana
-  hero mengikuti suasana, panggung demo mengganti tema & gaya).
+  hero mengikuti suasana, panggung demo mengganti tema & gaya, unggah foto galeri, Open Graph,
+  tautan bagikan tamu, Unduh CSV RSVP, cari/pager/saringan admin).
 - Tangkapan layar 1440 px & 375 px diperiksa untuk hero baru, kartu templat ringkas, langkah kerja,
   paket harga, panggung demo tema/gaya, FAQ, ajakan, editor (bagian Tampilan), galeri, dan undangan
   tamu dengan tiga kombinasi tema/gaya. Tanpa scroll horizontal di 1440/1280/375 px; reduced-motion

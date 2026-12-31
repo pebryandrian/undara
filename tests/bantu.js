@@ -1,4 +1,7 @@
 /* Perlengkapan tes: database di memori, server di port acak, dan klien HTTP kecil. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { bukaDb, migrasi } from '../server/db.js';
 import { seed } from '../server/seed.js';
 import { buatServer } from '../server/index.js';
@@ -11,7 +14,11 @@ export async function mulaiUji({ adminEmail = 'admin@undara.test', adminSandi = 
   const db = bukaDb(':memory:');
   migrasi(db);
   seed(db, { adminEmail, adminSandi, adminNama: 'Admin Uji' });
-  const { server, aplikasi } = buatServer({ db, rahasia: RAHASIA, rahasiaWebhook: RAHASIA_WEBHOOK, folderStatis: 'tidak-ada-folder-statis' });
+  const folderUnggahan = fs.mkdtempSync(path.join(os.tmpdir(), 'undara-unggahan-'));
+  const { server, aplikasi } = buatServer({
+    db, rahasia: RAHASIA, rahasiaWebhook: RAHASIA_WEBHOOK,
+    folderStatis: 'tidak-ada-folder-statis', folderUnggahan,
+  });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   const dasar = `http://127.0.0.1:${port}`;
@@ -53,7 +60,13 @@ export async function mulaiUji({ adminEmail = 'admin@undara.test', adminSandi = 
     return { cookie: r.sesi, pengguna: r.json.pengguna };
   }
 
-  return { db, server, aplikasi, dasar, minta, daftar, masuk, tutup: () => new Promise((r) => server.close(r)) };
+  return {
+    db, server, aplikasi, dasar, minta, daftar, masuk, folderUnggahan,
+    tutup: async () => {
+      await new Promise((r) => server.close(r));
+      fs.rmSync(folderUnggahan, { recursive: true, force: true });
+    },
+  };
 }
 
 export function dataLengkap(ubah = {}) {

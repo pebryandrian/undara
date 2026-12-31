@@ -1,6 +1,6 @@
 /* ===== DASHBOARD PELANGGAN: daftar undangan, status pesanan, tautan, rekap RSVP ===== */
 import { api, penggunaSaatIni, wajibMasuk } from './api.js';
-import { h, rupiah, tanggalPendek, tautanUndangan, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, LABEL_STATUS } from './ui.js';
+import { h, bidang, rupiah, tanggalPendek, tautanUndangan, lencana, keadaanMemuat, keadaanKosong, keadaanGalat, beritahu, LABEL_STATUS } from './ui.js';
 import { pasangKepala } from './tata.js';
 import { mulaiGerak, segarkanGerak } from './gerak.js';
 import { pratinjauTemplat } from './kartu.js';
@@ -47,6 +47,7 @@ function kartuUndangan(u) {
     aksi.push(
       h('a', { class: 'tombol', href: `/u/${u.slug}`, target: '_blank', rel: 'noopener' }, 'Buka undangan'),
       h('button', { type: 'button', class: 'tombol tombol-garis', dataset: { salin: tautan } }, 'Salin tautan'),
+      h('a', { class: 'tombol tombol-garis', href: `/dashboard?undangan=${encodeURIComponent(u.id)}#bagikan` }, 'Bagikan'),
       h('a', { class: 'tombol tombol-garis', href: `/editor?undangan=${encodeURIComponent(u.id)}` }, 'Edit isi'),
       h('a', { class: 'tombol tombol-garis', href: `/dashboard?undangan=${encodeURIComponent(u.id)}#rsvp` }, 'Lihat RSVP')
     );
@@ -112,15 +113,55 @@ function daftarPesanan(pesanan) {
   return panel;
 }
 
+/* Panel "Bagikan ke tamu": tautan /u/<slug> (bisa + ?to=Nama tamu) dan tombol kirim WhatsApp. */
+function panelBagikan(u) {
+  const pasangan = namaPasangan(u);
+  const dasar = tautanUndangan(u.slug);
+  const nama = h('input', { id: 'nama-tamu-bagikan', type: 'text', maxlength: 80, placeholder: 'Contoh: Budi Santoso', autocomplete: 'off' });
+  const keluaran = h('input', { id: 'tautan-tamu', type: 'text', readonly: true, value: dasar, 'aria-label': 'Tautan undangan untuk tamu' });
+  const wa = h('a', { id: 'kirim-wa', class: 'tombol', target: '_blank', rel: 'noopener', href: '#' }, 'Kirim via WhatsApp ', h('span', { class: 'panah', 'aria-hidden': 'true' }, '→'));
+  const salin = h('button', { type: 'button', class: 'tombol tombol-garis', dataset: { salin: dasar } }, 'Salin tautan');
+
+  function perbarui() {
+    const namaTamu = nama.value.trim();
+    const tautan = namaTamu ? `${dasar}?to=${encodeURIComponent(namaTamu)}` : dasar;
+    keluaran.value = tautan;
+    salin.dataset.salin = tautan;
+    const teks = `Undangan pernikahan ${pasangan}${namaTamu ? ` untuk ${namaTamu}` : ''}: ${tautan}`;
+    wa.href = `https://wa.me/?text=${encodeURIComponent(teks)}`;
+  }
+  nama.addEventListener('input', perbarui);
+  perbarui();
+
+  return h('div', { class: 'panel', id: 'bagikan', style: 'margin-top: 24px' },
+    h('div', { class: 'panel-kepala' }, h('h2', null, 'Bagikan ke tamu'),
+      h('span', { class: 'kecil redup' }, 'Tautan bisa disesuaikan dengan nama tamu')),
+    h('div', { class: 'panel-isi bagikan-isi' },
+      bidang({
+        id: 'nama-tamu-bagikan', label: 'Nama tamu (opsional)', kendali: nama,
+        petunjuk: 'Nama ini tampil di sampul undangan tamu sebagai "Kepada Yth."',
+      }),
+      bidang({
+        id: 'tautan-tamu', label: 'Tautan undangan', kendali: keluaran,
+        petunjuk: 'Salin atau kirim lewat WhatsApp. Pratinjau tautan di WhatsApp memakai nama mempelai dan foto galeri pertama.',
+      }),
+      h('div', { class: 'bagikan-aksi' }, wa, salin)
+    )
+  );
+}
+
 async function panelRsvp(undanganId) {
   const wadah = h('div', { class: 'panel', id: 'rsvp', style: 'margin-top: 24px' });
   wadah.append(h('div', { class: 'panel-kepala' }, h('h2', null, 'RSVP & ucapan tamu')), h('div', { class: 'panel-isi' }, keadaanMemuat('Memuat RSVP…')));
   try {
     const data = await api(`/app/api/undangan/${encodeURIComponent(undanganId)}/rsvp`);
     const r = data.ringkasan;
+    const unduh = h('a', { id: 'unduh-rsvp', class: 'tombol tombol-garis tombol-kecil', href: `/app/api/undangan/${encodeURIComponent(undanganId)}/rsvp.csv`, download: '' }, 'Unduh CSV');
     wadah.replaceChildren(
       h('div', { class: 'panel-kepala' }, h('h2', null, 'RSVP & ucapan tamu'),
-        h('span', { class: 'kecil redup' }, `${r.hadir} hadir · ${r.total_tamu} orang · ${r.tidak_hadir} tidak hadir`)),
+        h('div', { class: 'panel-kepala-kanan' },
+          h('span', { class: 'kecil redup' }, `${r.hadir} hadir · ${r.total_tamu} orang · ${r.tidak_hadir} tidak hadir`),
+          unduh)),
       data.daftar.length
         ? h('div', { class: 'tabel-gulir' }, h('table', { class: 'tabel' },
           h('thead', null, h('tr', null, h('th', null, 'Nama'), h('th', null, 'Kehadiran'), h('th', null, 'Ucapan'), h('th', null, 'Dikirim'))),
@@ -199,6 +240,7 @@ async function mulai() {
         undangan.length ? h('button', { type: 'button', class: 'tombol tombol-garis tombol-kecil', id: 'muat-ulang' }, 'Muat ulang status') : null
       ),
       daftarUndangan,
+      sorot && sorot.status === 'aktif' ? panelBagikan(sorot) : null,
       sorot ? await panelRsvp(sorot.id) : null,
       h('div', { style: 'margin-top: 32px' }, daftarPesanan(pesanan))
     ].filter(Boolean));

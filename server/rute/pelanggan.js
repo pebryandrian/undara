@@ -10,7 +10,8 @@ import {
   buatPesanan, batalkanPesanan, daftarPesananMilik, kedaluwarsakanPesanan, hitungFotoTerisi,
 } from '../layanan/pesanan.js';
 import { buatPembayaranSandbox, ambilPembayaran, payloadWebhook, prosesWebhook } from '../layanan/pembayaran.js';
-import { ringkasRsvp, daftarRsvp } from '../layanan/rsvp.js';
+import { ringkasRsvp, daftarRsvp, semuaRsvp } from '../layanan/rsvp.js';
+import { csvRsvp, kirimCsv } from '../layanan/csv.js';
 import { kedaluwarsakanUndangan, bacaFitur } from './publik.js';
 
 const WAJIB_PELANGGAN = (ctx) => {
@@ -117,6 +118,13 @@ export function daftarkanRute(router, { db, konteks }) {
     const pengguna = WAJIB_PELANGGAN(ctx);
     const undangan = ambilUndanganMilik(db, pengguna.id, ctx.params.id);
     return [200, { ringkasan: ringkasRsvp(db, undangan.id), daftar: daftarRsvp(db, undangan.id, 500) }];
+  });
+
+  router.tambah('GET', '/app/api/undangan/:id/rsvp.csv', async (req, res, ctx) => {
+    const pengguna = WAJIB_PELANGGAN(ctx);
+    const undangan = ambilUndanganMilik(db, pengguna.id, ctx.params.id);
+    kirimCsv(res, `rsvp-${undangan.slug}.csv`, csvRsvp(semuaRsvp(db, undangan.id)));
+    return null;
   });
 
   // ---------- Checkout & pesanan ----------

@@ -36,6 +36,29 @@ export async function api(jalur, { metode = 'GET', body } = {}) {
   return data;
 }
 
+/* Mengunggah satu foto galeri (JPG/PNG/WebP, maks 5 MB) sebagai badan permintaan mentah.
+   Mengembalikan { url, nama, tipe, ukuran }; `url` bisa langsung dipakai di galeri. */
+export async function unggahFoto(berkas) {
+  let res;
+  try {
+    res = await fetch('/app/api/unggahan', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': berkas.type || 'application/octet-stream' },
+      body: berkas,
+    });
+  } catch {
+    throw new GalatApi('Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.', 0);
+  }
+  let data = null;
+  const teks = await res.text();
+  try { data = teks ? JSON.parse(teks) : null; } catch { data = null; }
+  if (!res.ok) {
+    throw new GalatApi((data && data.galat) || `Unggahan gagal (${res.status}). Coba beberapa saat lagi.`, res.status, data);
+  }
+  return data && data.berkas;
+}
+
 export async function penggunaSaatIni() {
   try {
     const data = await api('/app/api/auth/saya');

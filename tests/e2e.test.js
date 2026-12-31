@@ -97,6 +97,15 @@ test('alur pelanggan ujung ke ujung lewat server hasil build', { skip: !adaBuild
   // Halaman tamu & halaman statis bisa dibuka
   const halamanTamu = await fetch(dasar + '/u/rina-dimas-2027');
   assert.equal(halamanTamu.status, 200);
+  const htmlTamu = await halamanTamu.text();
+  assert.match(htmlTamu, /<title>Undangan Rina &amp; Dimas<\/title>/, 'judul halaman tamu dari data undangan');
+  assert.match(htmlTamu, /property="og:title" content="Undangan Rina &amp; Dimas"/, 'og:title');
+  assert.match(htmlTamu, /property="og:image" content="https:\/\/contoh\.com\/foto-1\.jpg"/, 'og:image dari galeri pertama');
+  assert.match(htmlTamu, /property="og:url" content="http:\/\/127\.0\.0\.1:\d+\/u\/rina-dimas-2027"/, 'og:url absolut');
+  assert.match(htmlTamu, /name="twitter:card" content="summary_large_image"/, 'twitter card');
+  // Slug draf/tidak dikenal tidak mendapat meta undangan
+  const htmlAsing = await (await fetch(dasar + '/u/rina-dimas')).text();
+  assert.doesNotMatch(htmlAsing, /property="og:title"/, 'slug draf tanpa og:title');
   const publik = await (await fetch(dasar + '/app/api/undangan/rina-dimas-2027/publik')).json();
   assert.equal(publik.templat.kode, 'senja-ungu');
   assert.equal(publik.tema.nama, 'Senja Ungu Romantis');
